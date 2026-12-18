@@ -48,9 +48,11 @@ const countActiveSensors = (adc) => {
   return Object.values(adc).filter((v) => v != null).length;
 };
 
+const isPinValue = (v) => typeof v === 'boolean' || v === 0 || v === 1;
+
 const getBooleanStates = (state) => {
   const entries = Object.entries(state || {}).filter(
-    ([k, v]) => typeof v === 'boolean' && k !== 'buttonColors'
+    ([k, v]) => isPinValue(v) && k !== 'buttonColors'
   );
   const orderMap = Object.fromEntries(CONTROL_ORDER.map((k, i) => [k, i]));
   return entries.sort(([a], [b]) => {
@@ -218,11 +220,14 @@ const MachineView = ({ row, history }) => {
                       <td className="hmi32-table__mid">{item.machineId || '-'}</td>
                       <td>
                         <div className="hmi32-pins">
-                          {allStates.map(([k, v]) => (
-                            <span key={k} className={`hmi32-pin ${v ? 'hmi32-pin--on' : ''}`}>
-                              {k} <b>{v ? '✓' : '✗'}</b>
+                          {allStates.map(([k, v]) => {
+                            const on = v === true || v === 1;
+                            return (
+                            <span key={k} className={`hmi32-pin ${on ? 'hmi32-pin--on' : ''}`}>
+                              {k} <b>{on ? '✓' : '✗'}</b>
                             </span>
-                          ))}
+                            );
+                          })}
                         </div>
                       </td>
                     </tr>

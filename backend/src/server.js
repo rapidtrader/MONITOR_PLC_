@@ -118,6 +118,49 @@ const normalizeLatestRow = (row) => {
   return out;
 };
 
+const flattenLatestState = (state) => {
+  if (!state || typeof state !== 'object') return {};
+  if (state.states && typeof state.states === 'object') return state.states;
+  return state;
+};
+
+const pinStatesForHistory = (state) => {
+  const flat = flattenLatestState(state);
+  const out = {};
+  for (const [k, v] of Object.entries(flat)) {
+    if (k === 'buttonColors') continue;
+    if (typeof v === 'boolean') out[k] = v;
+    else if (v === 0 || v === 1) out[k] = Boolean(v);
+  }
+  return out;
+};
+
+const pinStatesChanged = (prevState, nextState) => {
+  const a = pinStatesForHistory(prevState);
+  const b = pinStatesForHistory(nextState);
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const k of keys) {
+    if (a[k] !== b[k]) return true;
+  }
+  return false;
+};
+
+const insertHmi32History = async (db, record) => {
+  const now = new Date();
+  const doc = {
+    machineId: record.machineId,
+    state: record.state || {},
+    adc: record.adc || {},
+    distance: record.distance || {},
+    runtime: record.runtime || {},
+    updated_at: record.updated_at ? new Date(record.updated_at) : now,
+    created_at: now,
+    source: record.source || 'socket',
+  };
+  const result = await db.collection('hmi32_history').insertOne(doc);
+  return { doc, id: result.insertedId };
+};
+
 const machineInfoResponse = (doc) => {
   if (!doc) return null;
   return {
@@ -144,13 +187,34 @@ const handleMachineEvent = async (event, payload) => {
   };
 
   if (event === 'machine:state') {
+    const nextState = payload.states || {};
+    const existing = await Hmi32Latest.findByMachineId(machineId);
+    const prevState = existing?.state;
+    const shouldLogHistory =
+      !existing || pinStatesChanged(prevState, nextState);
+
     await Hmi32Latest.upsertByMachineId(machineId, {
       ...baseUpdate,
-      state: payload.states || {},
+      state: nextState,
       adc: payload.adc || {},
       distance: payload.distance || {},
       runtime: payload.runtime || {},
     });
+
+    if (shouldLogHistory) {
+      const db = require('./mongodb').getDatabase();
+      await insertHmi32History(db, {
+        machineId,
+        state: nextState,
+        adc: payload.adc || {},
+        distance: payload.distance || {},
+        runtime: payload.runtime || {},
+        source: 'socket',
+      }).catch((err) => {
+        console.error('hmi32_history insert (socket):', err.message);
+      });
+    }
+
     if (payload.runtime) {
       await RuntimeData.upsertByMachineId(machineId, payload.runtime).catch(() => {});
     }
@@ -335,20 +399,13 @@ app.get('/api/hmi32/history', async (req, res) => {
     const db = require('./mongodb').getDatabase();
     const machineId = String(req.query.machineId || '').trim() || undefined;
     const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 100;
-    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const filter = machineId ? { machineId } : {};
 
     const docs = await db.collection('hmi32_history')
       .find({
-        $and: [
-          filter,
-          {
-            $or: [
-              { updated_at: { $gte: sevenDaysAgo } },
-              { source: 'hmi32_app' },
-            ],
-          },
-        ],
+        ...filter,
+        updated_at: { $gte: twentyFourHoursAgo },
       })
       .sort({ updated_at: -1 })
       .limit(Math.min(limit, 1000))
@@ -374,19 +431,15 @@ app.post('/api/hmi32/history', async (req, res) => {
       return res.status(400).json({ success: false, message: 'machineId is required' });
     }
 
-    const now = new Date();
-    const historyRecord = {
+    const { doc: historyRecord, id: insertedId } = await insertHmi32History(db, {
       machineId,
       state: state || {},
       adc: adc || {},
       distance: distance || {},
       runtime: runtime || {},
-      updated_at: updated_at ? new Date(updated_at) : now,
-      created_at: now,
+      updated_at,
       source: 'hmi32_app',
-    };
-
-    const historyResult = await db.collection('hmi32_history').insertOne(historyRecord);
+    });
 
     await Hmi32Latest.upsertByMachineId(machineId, {
       state,
@@ -401,7 +454,7 @@ app.post('/api/hmi32/history', async (req, res) => {
       success: true,
       message: 'State saved to history and latest',
       data: historyRecord,
-      id: historyResult.insertedId,
+      id: insertedId,
     });
   } catch (error) {
     console.error('Error saving HMI32 history:', error.message);
