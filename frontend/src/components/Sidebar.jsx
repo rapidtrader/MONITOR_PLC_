@@ -94,7 +94,6 @@ const SidebarNavLink = ({ item, onClose }) => (
           <NavIcon d={item.icon} />
         </span>
         <span className="app-sidebar__label">{item.label}</span>
-        {isActive && <span className="app-sidebar__chev" aria-hidden>›</span>}
       </>
     )}
   </NavLink>
@@ -123,9 +122,6 @@ const SidebarNavGroup = ({ item, onClose }) => {
           <NavIcon d={item.icon} />
         </span>
         <span className="app-sidebar__label">{item.label}</span>
-        <span className={`app-sidebar__drop ${open ? 'app-sidebar__drop--open' : ''}`} aria-hidden>
-          ⌄
-        </span>
       </button>
       <div className="app-sidebar__subnav">
         {item.children.map((child) => (
@@ -141,7 +137,6 @@ const SidebarNavGroup = ({ item, onClose }) => {
               <>
                 <span className={`app-sidebar__subdot app-sidebar__subdot--${child.tone || 'violet'}`} />
                 <span className="app-sidebar__label">{child.label}</span>
-                {isActive && <span className="app-sidebar__chev app-sidebar__chev--sm">›</span>}
               </>
             )}
           </NavLink>
@@ -214,11 +209,6 @@ const Sidebar = ({ isOpen, onClose }) => {
           </div>
 
           <button type="button" onClick={handleLogout} className="app-sidebar__logout">
-            <span className="app-sidebar__icon app-sidebar__icon--slate app-sidebar__icon--sm">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-              </svg>
-            </span>
             Logout
           </button>
         </div>

@@ -12,10 +12,37 @@ const fmtDuration = (sec) => {
   return `${s}s`;
 };
 
+const fmtTime = (value) => {
+  if (!value) return '-';
+  const d = new Date(value);
+  return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+};
+
+const fmtDate = (value) => {
+  if (!value) return '';
+  const d = new Date(value);
+  return d.toLocaleDateString('en-GB');
+};
+
 const CONTROL_ORDER = [
   'frontDown', 'frontUp', 'leftExtend', 'leftRetract', 'litter',
   'rearDown', 'rearUp', 'rightExtend', 'rightRetract', 'sweeping',
 ];
+
+const CONTROL_TONES = {
+  frontDown: 'blue',
+  frontUp: 'green',
+  leftExtend: 'violet',
+  leftRetract: 'pink',
+  litter: 'amber',
+  rearDown: 'cyan',
+  rearUp: 'fuchsia',
+  rightExtend: 'orange',
+  rightRetract: 'yellow',
+  sweeping: 'teal',
+};
+
+const pinTone = (name) => CONTROL_TONES[name] || 'slate';
 
 const ControlIcon = ({ name }) => {
   const cls = 'hmi32-ctrl-icon';
@@ -50,6 +77,8 @@ const countActiveSensors = (adc) => {
 
 const isPinValue = (v) => typeof v === 'boolean' || v === 0 || v === 1;
 
+const isOn = (v) => v === 1 || v === true;
+
 const getBooleanStates = (state) => {
   const entries = Object.entries(state || {}).filter(
     ([k, v]) => isPinValue(v) && k !== 'buttonColors'
@@ -63,9 +92,9 @@ const getBooleanStates = (state) => {
 };
 
 const ControlTile = ({ label, value }) => {
-  const on = value === 1 || value === true;
+  const on = isOn(value);
   return (
-    <div className={`hmi32-ctrl ${on ? 'hmi32-ctrl--on' : ''}`}>
+    <div className={`hmi32-ctrl hmi32-ctrl--${pinTone(label)} ${on ? 'hmi32-ctrl--on' : ''}`}>
       <div className="hmi32-ctrl__icon-wrap">
         <ControlIcon name={label} />
       </div>
@@ -76,7 +105,7 @@ const ControlTile = ({ label, value }) => {
 };
 
 const StatCard = ({ tone, icon, title, value, sub }) => (
-  <div className="hmi32-stat">
+  <div className={`hmi32-stat hmi32-stat--${tone}`}>
     <div className={`hmi32-stat__icon hmi32-stat__icon--${tone}`}>{icon}</div>
     <div>
       <p className="hmi32-stat__label">{title}</p>
@@ -101,6 +130,7 @@ const SideRow = ({ label, value, badge }) => (
 );
 
 const MachineView = ({ row, history }) => {
+  const [histFilter, setHistFilter] = useState('all');
   const state = row.state || {};
   const adc = row.adc || {};
   const distance = row.distance || {};
@@ -108,23 +138,18 @@ const MachineView = ({ row, history }) => {
   const booleanStates = getBooleanStates(state);
   const online = isOnline(row.updated_at);
   const sensorCount = countActiveSensors(adc);
+  const onControls = booleanStates.filter(([, v]) => isOn(v)).length;
   const machineHistory = history.filter((h) => h.machineId === row.machineId);
+
+  const sortedHistory = [...machineHistory]
+    .sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0))
+    .slice(0, 24);
+  const visibleHistory = histFilter === 'active'
+    ? sortedHistory.filter((item) => getBooleanStates(item.state || {}).some(([, v]) => isOn(v)))
+    : sortedHistory;
 
   return (
     <>
-      <div className="hmi32-banner">
-        <div>
-          <p className="hmi32-banner__lbl">Machine ID</p>
-          <p className="hmi32-banner__id">{row.machineId || '-'}</p>
-        </div>
-        <div className="hmi32-banner__right">
-          <p className="hmi32-banner__lbl">Last Updated</p>
-          <p className="hmi32-banner__time">
-            {row.updated_at ? new Date(row.updated_at).toLocaleString() : '-'}
-          </p>
-        </div>
-      </div>
-
       <div className="hmi32-stats">
         <StatCard
           tone="blue"
@@ -140,22 +165,32 @@ const MachineView = ({ row, history }) => {
           sub={online ? 'Machine is running' : 'No recent data'}
         />
         <StatCard
-          tone="purple"
+          tone="amber"
           icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" strokeLinecap="round" /></svg>}
           title="Uptime"
           value={fmtDuration(runtime.suctionSec)}
           sub="Total Suction"
         />
+        <StatCard
+          tone="purple"
+          icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="7" y="7" width="10" height="10" rx="2" strokeLinejoin="round" /><path d="M10 3v3M14 3v3M10 18v3M14 18v3M3 10h3M3 14h3M18 10h3M18 14h3" strokeLinecap="round" /></svg>}
+          title="Machine ID"
+          value={row.machineId || '-'}
+          sub={`Last Updated ${row.updated_at ? new Date(row.updated_at).toLocaleString('en-GB') : '-'}`}
+        />
       </div>
 
       <div className="hmi32-grid">
         <div className="hmi32-card">
-          <div className="hmi32-card__head">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="hmi32-card__head-icon">
-              <path d="M12 15a3 3 0 100-6 3 3 0 000 6z" strokeLinecap="round" />
-              <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" strokeLinecap="round" />
-            </svg>
-            <h2>Machine Controls</h2>
+          <div className="hmi32-card__head hmi32-card__head--split">
+            <div className="hmi32-card__head-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="hmi32-card__head-icon">
+                <path d="M12 15a3 3 0 100-6 3 3 0 000 6z" strokeLinecap="round" />
+                <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" strokeLinecap="round" />
+              </svg>
+              <h2>Machine Controls</h2>
+            </div>
+            <span className="hmi32-card__count">{onControls} of {booleanStates.length} on</span>
           </div>
           <div className="hmi32-ctrl-grid">
             {booleanStates.length > 0 ? (
@@ -167,7 +202,7 @@ const MachineView = ({ row, history }) => {
         </div>
 
         <div className="hmi32-side-stack">
-          <SidePanel title="Sensors" tone="blue">
+          <SidePanel title="Sensors" tone="violet">
             {adc.suction != null && <SideRow label="Suction" value={adc.suction} />}
             {adc.pa0 != null && <SideRow label="PAD" value={adc.pa0} />}
             {adc.suction == null && adc.pa0 == null && <p className="hmi32-empty-msg">No sensor data</p>}
@@ -180,7 +215,7 @@ const MachineView = ({ row, history }) => {
               <p className="hmi32-empty-msg">No distance data</p>
             )}
           </SidePanel>
-          <SidePanel title="Runtime" tone="purple">
+          <SidePanel title="Runtime" tone="amber">
             <SideRow label="Total Suction" value={runtime.suctionSec != null ? fmtDuration(runtime.suctionSec) : '-'} />
           </SidePanel>
         </div>
@@ -193,39 +228,73 @@ const MachineView = ({ row, history }) => {
               <rect x="3" y="4" width="18" height="18" rx="2" />
               <path d="M16 2v4M8 2v4M3 10h18" strokeLinecap="round" />
             </svg>
-            <h2>State Change History (Last {Math.min(machineHistory.length, 24)})</h2>
+            <h2>State Change History (Last {sortedHistory.length})</h2>
           </div>
-          <span className="hmi32-history__tag">Last 24 Hours</span>
+          <span className="hmi32-history__tag">Last 24 hours</span>
         </div>
 
-        {machineHistory.length > 0 ? (
+        <div className="hmi32-history__toolbar">
+          <div className="hmi32-history__tabs">
+            <button
+              type="button"
+              className={`hmi32-history__tab ${histFilter === 'all' ? 'hmi32-history__tab--on' : ''}`}
+              onClick={() => setHistFilter('all')}
+            >
+              All
+            </button>
+            <button
+              type="button"
+              className={`hmi32-history__tab ${histFilter === 'active' ? 'hmi32-history__tab--on' : ''}`}
+              onClick={() => setHistFilter('active')}
+            >
+              Active only
+            </button>
+          </div>
+          <span className="hmi32-history__count">
+            {visibleHistory.length} of {sortedHistory.length} shown
+          </span>
+        </div>
+
+        {visibleHistory.length > 0 ? (
           <div className="hmi32-table-scroll">
             <table className="hmi32-table">
               <thead>
                 <tr>
                   <th>Timestamp</th>
                   <th>Machine ID</th>
+                  <th>Active</th>
                   <th>All Pin States</th>
                 </tr>
               </thead>
               <tbody>
-                {[...machineHistory]
-                  .sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0))
-                  .slice(0, 24)
-                  .map((item, idx) => {
+                {visibleHistory.map((item, idx) => {
                   const allStates = getBooleanStates(item.state || {});
+                  const onCount = allStates.filter(([, v]) => isOn(v)).length;
                   return (
                     <tr key={idx}>
-                      <td>{item.updated_at ? new Date(item.updated_at).toLocaleString() : '-'}</td>
+                      <td>
+                        <div className="hmi32-ts">
+                          <span className="hmi32-ts__time">
+                            {fmtTime(item.updated_at)}
+                            {idx === 0 && <span className="hmi32-latest">LATEST</span>}
+                          </span>
+                          <span className="hmi32-ts__date">{fmtDate(item.updated_at)}</span>
+                        </div>
+                      </td>
                       <td className="hmi32-table__mid">{item.machineId || '-'}</td>
+                      <td>
+                        <span className={`hmi32-active-pill ${onCount > 0 ? 'hmi32-active-pill--on' : 'hmi32-active-pill--off'}`}>
+                          {onCount > 0 ? `${onCount} ON` : 'All off'}
+                        </span>
+                      </td>
                       <td>
                         <div className="hmi32-pins">
                           {allStates.map(([k, v]) => {
-                            const on = v === true || v === 1;
+                            const on = isOn(v);
                             return (
-                            <span key={k} className={`hmi32-pin ${on ? 'hmi32-pin--on' : ''}`}>
-                              {k} <b>{on ? '✓' : '✗'}</b>
-                            </span>
+                              <span key={k} className={`hmi32-pin ${on ? `hmi32-pin--on hmi32-pin--${pinTone(k)}` : ''}`}>
+                                {k} <b>{on ? '✓' : '✗'}</b>
+                              </span>
                             );
                           })}
                         </div>
@@ -277,17 +346,6 @@ const Hmi32Monitor = () => {
           </div>
         </div>
         <div className="hmi32-topbar__right">
-          <button type="button" className="hmi32-topbar__icon" aria-label="Notifications">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </button>
-          <button type="button" className="hmi32-topbar__icon" aria-label="Profile">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <circle cx="12" cy="8" r="4" />
-              <path d="M5 20c0-3.5 3.1-6 7-6s7 2.5 7 6" strokeLinecap="round" />
-            </svg>
-          </button>
           <button type="button" className="hmi32-topbar__refresh" onClick={refresh}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M4 4v5h.6M20 20v-5h-.6M5 9a7 7 0 0112.8-2M19 15a7 7 0 01-12.8 2" strokeLinecap="round" strokeLinejoin="round" />
@@ -316,7 +374,7 @@ const Hmi32Monitor = () => {
         )}
 
         {activeMachine ? (
-          <MachineView row={activeMachine} history={history} />
+          <MachineView key={activeMachine.machineId} row={activeMachine} history={history} />
         ) : (
           <div className="hmi32-card hmi32-empty-box">
             <p>No Monitor PLC data yet.</p>
