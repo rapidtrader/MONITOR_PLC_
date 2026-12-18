@@ -260,7 +260,7 @@ body {
   display: flex;
   min-height: 100vh;
   background: #eef1f8;
-  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
 }
 
 .app-sidebar-overlay {
