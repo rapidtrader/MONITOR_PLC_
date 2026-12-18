@@ -35,7 +35,7 @@ MONGODB_DB_NAME=$GPS_DB
 JWT_SECRET=$JWT
 JWT_EXPIRES_IN=7d
 
-PUBLIC_APP_URL=https://hmi.dynacleanindustries.com
+PUBLIC_APP_URL=https://monitor.dynacleanindustries.com
 EOF
 
 chmod 600 "$HMI_ENV"

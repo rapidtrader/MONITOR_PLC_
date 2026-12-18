@@ -6,5 +6,5 @@ console.log('has /auth/login', s.includes('/auth/login'));
 console.log('pad fix', s.includes('repeat(4'));
 const i = s.indexOf('/api/auth/me');
 console.log(s.slice(i - 220, i + 320));
-console.log('dynaclean count', (s.match(/https:\/\/hmi\.dynacleanindustries\.com/g) || []).length);
+console.log('dynaclean count', (s.match(/https:\/\/monitor\.dynacleanindustries\.com/g) || []).length);
 console.log('logout on 401', /status===401/.test(s));

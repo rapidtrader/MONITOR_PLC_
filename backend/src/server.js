@@ -40,8 +40,8 @@ const HOST = process.env.HOST || '0.0.0.0';
 
 const corsOrigins = [
   // Production domain
-  'https://hmi.dynacleanindustries.com',
-  'http://hmi.dynacleanindustries.com',
+  'https://monitor.dynacleanindustries.com',
+  'http://monitor.dynacleanindustries.com',
   // Local dev
   'http://localhost:5173',
   'http://localhost:5174',
