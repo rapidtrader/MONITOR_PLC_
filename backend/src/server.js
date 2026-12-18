@@ -300,7 +300,7 @@ io.on('connection', (socket) => {
 app.get('/api/health', (_req, res) => {
   res.status(apiReady ? 200 : 503).json({
     success: apiReady,
-    service: 'hmi32-backend',
+    service: 'monitor-plc-backend',
     ready: apiReady,
     ...(startupError && !apiReady ? { error: startupError } : {}),
   });
@@ -385,10 +385,10 @@ app.get('/api/hmi32/latest', async (req, res) => {
     const rows = await Hmi32Latest.findAll();
     return res.json({ success: true, data: rows.map(normalizeLatestRow) });
   } catch (error) {
-    console.error('Error fetching HMI32 latest:', error.message);
+    console.error('Error fetching Monitor PLC latest:', error.message);
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch HMI32 latest',
+      message: 'Failed to fetch Monitor PLC latest',
       error: error.message,
     });
   }
@@ -413,10 +413,10 @@ app.get('/api/hmi32/history', async (req, res) => {
 
     return res.json({ success: true, data: docs });
   } catch (error) {
-    console.error('Error fetching HMI32 history:', error.message);
+    console.error('Error fetching Monitor PLC history:', error.message);
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch HMI32 history',
+      message: 'Failed to fetch Monitor PLC history',
       error: error.message,
     });
   }
@@ -457,10 +457,10 @@ app.post('/api/hmi32/history', async (req, res) => {
       id: insertedId,
     });
   } catch (error) {
-    console.error('Error saving HMI32 history:', error.message);
+    console.error('Error saving Monitor PLC history:', error.message);
     return res.status(500).json({
       success: false,
-      message: 'Failed to save HMI32 history',
+      message: 'Failed to save Monitor PLC history',
       error: error.message,
     });
   }
@@ -724,7 +724,7 @@ const startServer = async () => {
       .filter((n) => n && n.family === 'IPv4' && !n.internal)
       .map((n) => n.address);
 
-    console.log(`HMI32 backend listening on http://${HOST}:${PORT} (LAN + localhost)`);
+    console.log(`Monitor PLC backend listening on http://${HOST}:${PORT} (LAN + localhost)`);
     if (lanIps.length) {
       console.log('[network] Pi/backend.json should use one of these URLs:');
       lanIps.forEach((ip) => console.log(`  http://${ip}:${PORT}`));

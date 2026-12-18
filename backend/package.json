@@ -1,7 +1,7 @@
 {
-  "name": "hmi32-backend",
+  "name": "monitor-plc-backend",
   "version": "1.0.0",
-  "description": "HMI32 Monitor, Machine Info & Reports API",
+  "description": "Monitor PLC, Machine Info & Reports API",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",

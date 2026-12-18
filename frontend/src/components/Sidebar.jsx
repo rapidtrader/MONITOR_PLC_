@@ -6,7 +6,7 @@ import { ROUTES } from '../routes/paths';
 const navItems = [
   {
     path: ROUTES.MONITOR,
-    label: 'HMI32 Monitor',
+    label: 'Monitor PLC',
     tone: 'violet',
     icon: 'M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z',
   },
@@ -176,7 +176,7 @@ const Sidebar = ({ isOpen, onClose }) => {
               </svg>
             </div>
             <div>
-              <p className="app-sidebar__title">HMI32</p>
+              <p className="app-sidebar__title">Monitor PLC</p>
               <p className="app-sidebar__subtitle">Machine Monitoring</p>
             </div>
           </div>

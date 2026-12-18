@@ -21,7 +21,7 @@ const AppLayout = () => {
               <path strokeLinecap="round" d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
-          <span className="app-mobile-bar__title">HMI32 System</span>
+          <span className="app-mobile-bar__title">Monitor PLC</span>
         </div>
 
         <main className="app-main__content">

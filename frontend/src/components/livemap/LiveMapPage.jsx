@@ -199,7 +199,7 @@ const LiveMapPage = () => {
                     </strong>
                     <span className="live-map-vehicle__type">{v.vehicleType}</span>
                     {v.hmiOnline ? (
-                      <span className="live-map-vehicle__online">HMI online</span>
+                      <span className="live-map-vehicle__online">PLC online</span>
                     ) : null}
                     <span className="live-map-vehicle__signal">{v.signalPct}%</span>
                   </div>

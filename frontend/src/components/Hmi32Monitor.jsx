@@ -261,7 +261,7 @@ const Hmi32Monitor = () => {
     return (
       <div className="hmi32-page hmi32-page--loading">
         <div className="hmi32-spinner" />
-        <p>Loading HMI32 Monitor...</p>
+        <p>Loading Monitor PLC...</p>
       </div>
     );
   }
@@ -272,7 +272,7 @@ const Hmi32Monitor = () => {
         <div className="hmi32-topbar__left">
           <span className="hmi32-topbar__dot" />
           <div>
-            <h1>HMI32 Monitor</h1>
+            <h1>Monitor PLC</h1>
             <p>Real-time machine state tracking</p>
           </div>
         </div>
@@ -319,7 +319,7 @@ const Hmi32Monitor = () => {
           <MachineView row={activeMachine} history={history} />
         ) : (
           <div className="hmi32-card hmi32-empty-box">
-            <p>No HMI32 data yet.</p>
+            <p>No Monitor PLC data yet.</p>
             <span>Connect a machine to see live data here.</span>
           </div>
         )}

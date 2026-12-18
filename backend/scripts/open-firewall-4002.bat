@@ -7,9 +7,9 @@ if %errorLevel% neq 0 (
     exit /b
 )
 
-echo Adding firewall rule: HMI32 Backend TCP 4002 inbound...
-netsh advfirewall firewall delete rule name="HMI32 Backend 4002" >nul 2>&1
-netsh advfirewall firewall add rule name="HMI32 Backend 4002" dir=in action=allow protocol=TCP localport=4002 profile=any
+echo Adding firewall rule: Monitor PLC Backend TCP 4002 inbound...
+netsh advfirewall firewall delete rule name="Monitor PLC Backend 4002" >nul 2>&1
+netsh advfirewall firewall add rule name="Monitor PLC Backend 4002" dir=in action=allow protocol=TCP localport=4002 profile=any
 
 if %errorLevel% equ 0 (
     echo.

@@ -134,7 +134,7 @@ const SweepingMachineTrackingPage = () => {
   return (
     <PageLayout
       title="Machine Tracking"
-      subtitle="Live GPS status from fleet, gps_locations & HMI telemetry"
+      subtitle="Live GPS status from fleet, gps_locations & PLC telemetry"
       loading={projectsQuery.isLoading && !projects.length}
       error={trackingQuery.error}
     >

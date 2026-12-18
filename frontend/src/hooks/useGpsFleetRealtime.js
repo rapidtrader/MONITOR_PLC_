@@ -14,7 +14,7 @@ const vehicleFromGpsPoint = (point, prev) => {
     vehiclePlateNo: prev?.vehiclePlateNo || '',
     machineName: prev?.machineName || prev?.clientName || point.deviceId,
     projectName: prev?.projectName || '',
-    vehicleType: prev?.vehicleType || 'HMI Unit',
+    vehicleType: prev?.vehicleType || 'PLC Unit',
     hmiOnline: prev?.hmiOnline ?? false,
     hmiLastEvent: prev?.hmiLastEvent || '',
     hmiUpdatedAt: prev?.hmiUpdatedAt || null,

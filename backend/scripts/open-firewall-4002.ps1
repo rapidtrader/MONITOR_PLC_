@@ -11,11 +11,11 @@ if (-not $isAdmin) {
     Write-Host 'Right-click PowerShell -> Run as administrator, then run this script again.'
     Write-Host ""
     Write-Host "Or paste this ONE line in Admin PowerShell:"
-    Write-Host 'netsh advfirewall firewall add rule name="HMI32 Backend 4002" dir=in action=allow protocol=TCP localport=4002' -ForegroundColor Yellow
+    Write-Host 'netsh advfirewall firewall add rule name="Monitor PLC Backend 4002" dir=in action=allow protocol=TCP localport=4002' -ForegroundColor Yellow
     exit 1
 }
 
-$ruleName = "HMI32 Backend TCP 4002"
+$ruleName = "Monitor PLC Backend TCP 4002"
 $existing = Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue
 if ($existing) {
     Write-Host "Firewall rule already exists: $ruleName"
@@ -25,7 +25,7 @@ if ($existing) {
         Write-Host "OK: Created firewall rule (all profiles) for TCP 4002 inbound."
     } catch {
         Write-Host "New-NetFirewallRule failed: $($_.Exception.Message)" -ForegroundColor Red
-        netsh advfirewall firewall add rule name="HMI32 Backend 4002" dir=in action=allow protocol=TCP localport=4002
+        netsh advfirewall firewall add rule name="Monitor PLC Backend 4002" dir=in action=allow protocol=TCP localport=4002
         if ($LASTEXITCODE -eq 0) { Write-Host "OK: Rule added via netsh." } else { exit 1 }
     }
 }

@@ -1,7 +1,7 @@
 /**
- * Copy HMI32 collections from source MongoDB to target (current .env).
+ * Copy Monitor PLC collections from source MongoDB to target (current .env).
  *
- * Usage (from HMI32/backend):
+ * Usage (from Monitor plc ui/backend):
  *   set SOURCE_MONGODB_URI=mongodb+srv://user:pass@old-cluster/gpsDB
  *   node scripts/migrate-hmi32-data.js
  */

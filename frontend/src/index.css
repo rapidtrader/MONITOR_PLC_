@@ -628,7 +628,7 @@ body {
   flex: 1;
 }
 
-/* ── HMI32 Monitor Page ── */
+/* ── Monitor PLC Page ── */
 .hmi32-page {
   min-height: 100%;
   background: #eef1f8;
