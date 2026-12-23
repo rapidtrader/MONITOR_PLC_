@@ -129,12 +129,22 @@ const SideRow = ({ label, value, badge }) => (
   </div>
 );
 
+const fmtPlcNum = (v, digits = 2) => {
+  if (v == null || Number.isNaN(Number(v))) return '-';
+  const n = Number(v);
+  return Number.isInteger(n) ? String(n) : n.toFixed(digits);
+};
+
 const MachineView = ({ row, history }) => {
   const [histFilter, setHistFilter] = useState('all');
   const state = row.state || {};
   const adc = row.adc || {};
   const distance = row.distance || {};
   const runtime = row.runtime || {};
+  const plc = row.plc || {};
+  const plcTelem = plc.telemetry || {};
+  const plcOutputs = plc.outputs && typeof plc.outputs === 'object' ? plc.outputs : {};
+  const plcOutEntries = Object.entries(plcOutputs).sort(([a], [b]) => a.localeCompare(b));
   const booleanStates = getBooleanStates(state);
   const online = isOnline(row.updated_at);
   const sensorCount = countActiveSensors(adc);
@@ -218,6 +228,39 @@ const MachineView = ({ row, history }) => {
           <SidePanel title="Runtime" tone="amber">
             <SideRow label="Total Suction" value={runtime.suctionSec != null ? fmtDuration(runtime.suctionSec) : '-'} />
           </SidePanel>
+          <SidePanel title="PLC (CAN RX)" tone="blue">
+            {plcTelem.ad0_valid && plcTelem.ad0_c != null && (
+              <SideRow label="AD0 temp" value={`${fmtPlcNum(plcTelem.ad0_c)} °C`} />
+            )}
+            {plcTelem.ad1_valid && plcTelem.ad1_c != null && (
+              <SideRow label="AD1 temp" value={`${fmtPlcNum(plcTelem.ad1_c)} °C`} />
+            )}
+            {plcTelem.d200_valid && plcTelem.d200_count != null && (
+              <SideRow label="D200" value={plcTelem.d200_count} />
+            )}
+            {plcTelem.da0_valid && plcTelem.da0_raw != null && (
+              <SideRow label="DA0" value={plcTelem.da0_raw} />
+            )}
+            {plcTelem.d14_valid && (
+              <SideRow
+                label="D14–D17"
+                value={`${plcTelem.d14 ?? '-'} ${plcTelem.d15 ?? '-'} ${plcTelem.d16 ?? '-'} ${plcTelem.d17 ?? '-'}`}
+              />
+            )}
+            {!plcTelem.ad0_valid && !plcTelem.d14_valid && !plc.canConnected && (
+              <p className="hmi32-empty-msg">No PLC telemetry yet</p>
+            )}
+            {plc.canConnected && (
+              <SideRow label="PLC CAN" value="Connected" badge />
+            )}
+          </SidePanel>
+          {plcOutEntries.length > 0 && (
+            <SidePanel title="PLC outputs (TX)" tone="purple">
+              {plcOutEntries.map(([y, on]) => (
+                <SideRow key={y} label={y} value={on ? 'ON' : 'OFF'} badge />
+              ))}
+            </SidePanel>
+          )}
         </div>
       </div>
 

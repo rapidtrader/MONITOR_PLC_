@@ -153,6 +153,7 @@ const insertHmi32History = async (db, record) => {
     adc: record.adc || {},
     distance: record.distance || {},
     runtime: record.runtime || {},
+    plc: record.plc || {},
     updated_at: record.updated_at ? new Date(record.updated_at) : now,
     created_at: now,
     source: record.source || 'socket',
@@ -199,6 +200,7 @@ const handleMachineEvent = async (event, payload) => {
       adc: payload.adc || {},
       distance: payload.distance || {},
       runtime: payload.runtime || {},
+      plc: payload.plc || {},
     });
 
     if (shouldLogHistory) {
@@ -209,6 +211,7 @@ const handleMachineEvent = async (event, payload) => {
         adc: payload.adc || {},
         distance: payload.distance || {},
         runtime: payload.runtime || {},
+        plc: payload.plc || {},
         source: 'socket',
       }).catch((err) => {
         console.error('hmi32_history insert (socket):', err.message);
@@ -425,7 +428,7 @@ app.get('/api/hmi32/history', async (req, res) => {
 app.post('/api/hmi32/history', async (req, res) => {
   try {
     const db = require('./mongodb').getDatabase();
-    const { machineId, state, adc, distance, runtime, updated_at } = req.body;
+    const { machineId, state, adc, distance, runtime, plc, updated_at } = req.body;
 
     if (!machineId) {
       return res.status(400).json({ success: false, message: 'machineId is required' });
@@ -437,6 +440,7 @@ app.post('/api/hmi32/history', async (req, res) => {
       adc: adc || {},
       distance: distance || {},
       runtime: runtime || {},
+      plc: plc || {},
       updated_at,
       source: 'hmi32_app',
     });
@@ -446,6 +450,7 @@ app.post('/api/hmi32/history', async (req, res) => {
       adc,
       distance,
       runtime,
+      plc: plc || {},
       source: 'hmi32_app',
       lastEvent: 'machine:state',
     });
