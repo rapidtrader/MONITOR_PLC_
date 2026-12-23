@@ -34,7 +34,7 @@ const CONTROL_GROUPS = [
   },
   {
     title: 'Functions',
-    keys: ['litter', 'sweeping', 'suction', 'jet', 'spray', 'fcaOpen', 'fcaClose', 'filterMotor'],
+    keys: ['litter', 'sweeping', 'suction', 'jet', 'spray'],
   },
   {
     title: 'Dumping',
@@ -58,9 +58,6 @@ const CONTROL_LABELS = {
   suction: 'Suction relay',
   jet: 'Jet spray',
   spray: 'Brush spray',
-  fcaOpen: 'FCA open',
-  fcaClose: 'FCA close',
-  filterMotor: 'Filter motor',
   dumpUp: 'Dump UP',
   dumpDown: 'Dump DOWN',
   gateOpen: 'Gate OPEN',
@@ -81,9 +78,6 @@ const CONTROL_TONES = {
   suction: 'blue',
   jet: 'cyan',
   spray: 'green',
-  fcaOpen: 'violet',
-  fcaClose: 'pink',
-  filterMotor: 'amber',
   dumpUp: 'orange',
   dumpDown: 'yellow',
   gateOpen: 'teal',
@@ -209,8 +203,6 @@ const MachineView = ({ row, history }) => {
   const runtime = row.runtime || {};
   const plc = row.plc || {};
   const plcTelem = plc.telemetry || {};
-  const plcOutputs = plc.outputs && typeof plc.outputs === 'object' ? plc.outputs : {};
-  const plcOutEntries = Object.entries(plcOutputs).sort(([a], [b]) => a.localeCompare(b));
   const booleanStates = getBooleanStates(state);
   const online = isOnline(row.updated_at);
   const sensorCount = countActiveSensors(adc);
@@ -318,13 +310,6 @@ const MachineView = ({ row, history }) => {
               <SideRow label="PLC CAN" value="Connected" badge />
             )}
           </SidePanel>
-          {plcOutEntries.length > 0 && (
-            <SidePanel title="PLC outputs (TX)" tone="purple">
-              {plcOutEntries.map(([y, on]) => (
-                <SideRow key={y} label={y} value={on ? 'ON' : 'OFF'} badge />
-              ))}
-            </SidePanel>
-          )}
         </div>
       </div>
 
