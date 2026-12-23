@@ -24,10 +24,48 @@ const fmtDate = (value) => {
   return d.toLocaleDateString('en-GB');
 };
 
-const CONTROL_ORDER = [
-  'frontDown', 'frontUp', 'leftExtend', 'leftRetract', 'litter',
-  'rearDown', 'rearUp', 'rightExtend', 'rightRetract', 'sweeping',
+const CONTROL_GROUPS = [
+  {
+    title: 'Operations',
+    keys: [
+      'frontUp', 'frontDown', 'rearUp', 'rearDown',
+      'leftExtend', 'leftRetract', 'rightExtend', 'rightRetract',
+    ],
+  },
+  {
+    title: 'Functions',
+    keys: ['litter', 'sweeping', 'suction', 'jet', 'spray', 'fcaOpen', 'fcaClose', 'filterMotor'],
+  },
+  {
+    title: 'Dumping',
+    keys: ['dumpUp', 'dumpDown', 'gateOpen', 'gateClose'],
+  },
 ];
+
+const CONTROL_ORDER = CONTROL_GROUPS.flatMap((g) => g.keys);
+
+const CONTROL_LABELS = {
+  frontUp: 'Front UP',
+  frontDown: 'Front DOWN',
+  rearUp: 'Rear UP',
+  rearDown: 'Rear DOWN',
+  leftExtend: 'Left EXTRACT',
+  leftRetract: 'Left RETRACT',
+  rightExtend: 'Right EXTRACT',
+  rightRetract: 'Right RETRACT',
+  litter: 'Litter picker',
+  sweeping: 'Sweeping',
+  suction: 'Suction relay',
+  jet: 'Jet spray',
+  spray: 'Brush spray',
+  fcaOpen: 'FCA open',
+  fcaClose: 'FCA close',
+  filterMotor: 'Filter motor',
+  dumpUp: 'Dump UP',
+  dumpDown: 'Dump DOWN',
+  gateOpen: 'Gate OPEN',
+  gateClose: 'Gate CLOSE',
+};
 
 const CONTROL_TONES = {
   frontDown: 'blue',
@@ -40,6 +78,16 @@ const CONTROL_TONES = {
   rightExtend: 'orange',
   rightRetract: 'yellow',
   sweeping: 'teal',
+  suction: 'blue',
+  jet: 'cyan',
+  spray: 'green',
+  fcaOpen: 'violet',
+  fcaClose: 'pink',
+  filterMotor: 'amber',
+  dumpUp: 'orange',
+  dumpDown: 'yellow',
+  gateOpen: 'teal',
+  gateClose: 'fuchsia',
 };
 
 const pinTone = (name) => CONTROL_TONES[name] || 'slate';
@@ -93,14 +141,32 @@ const getBooleanStates = (state) => {
 
 const ControlTile = ({ label, value }) => {
   const on = isOn(value);
+  const title = CONTROL_LABELS[label] || label;
   return (
     <div className={`hmi32-ctrl hmi32-ctrl--${pinTone(label)} ${on ? 'hmi32-ctrl--on' : ''}`}>
       <div className="hmi32-ctrl__icon-wrap">
         <ControlIcon name={label} />
       </div>
-      <span className="hmi32-ctrl__name">{label}</span>
+      <span className="hmi32-ctrl__name">{title}</span>
       <span className={`hmi32-ctrl__pill ${on ? 'hmi32-ctrl__pill--on' : ''}`}>{on ? 'ON' : 'OFF'}</span>
     </div>
+  );
+};
+
+const ControlGroupSection = ({ title, state }) => {
+  const group = CONTROL_GROUPS.find((g) => g.title === title);
+  if (!group) return null;
+  return (
+  <>
+  <h3 className="hmi32-info-section__body" style={{ margin: '12px 0 8px', fontSize: '0.85rem', opacity: 0.85 }}>
+    {title}
+  </h3>
+  <div className="hmi32-ctrl-grid">
+      {group.keys.map((key) => (
+        <ControlTile key={key} label={key} value={state[key] ?? false} />
+      ))}
+  </div>
+  </>
   );
 };
 
@@ -202,13 +268,11 @@ const MachineView = ({ row, history }) => {
             </div>
             <span className="hmi32-card__count">{onControls} of {booleanStates.length} on</span>
           </div>
-          <div className="hmi32-ctrl-grid">
-            {booleanStates.length > 0 ? (
-              booleanStates.map(([k, v]) => <ControlTile key={k} label={k} value={v} />)
-            ) : (
-              <p className="hmi32-empty-msg">No control data yet</p>
-            )}
-          </div>
+          <>
+            <ControlGroupSection title="Operations" state={state} />
+            <ControlGroupSection title="Functions" state={state} />
+            <ControlGroupSection title="Dumping" state={state} />
+          </>
         </div>
 
         <div className="hmi32-side-stack">
