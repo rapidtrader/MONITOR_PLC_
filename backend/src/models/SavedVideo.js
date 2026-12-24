@@ -161,6 +161,19 @@ class SavedVideo {
       return null;
     }
   }
+
+  static async deleteById(id) {
+    const doc = await this.findById(id);
+    if (!doc) return null;
+    const bucket = getBucket();
+    try {
+      await bucket.delete(doc.gridFsId);
+    } catch {
+      /* missing gridfs */
+    }
+    await getDatabase().collection(COLLECTION).deleteOne({ _id: doc._id });
+    return doc;
+  }
 }
 
 module.exports = SavedVideo;

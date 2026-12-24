@@ -822,6 +822,12 @@ const startServer = async () => {
       );
       await GpsLocation.replaySpoolQueue().catch((e) => console.warn('Gps spool replay:', e.message));
       await verifyFfmpegAtStartup().catch(() => {});
+      try {
+        const { startVideoStorageQuotaMonitor } = require('./services/videoStorageQuota');
+        startVideoStorageQuotaMonitor();
+      } catch (e) {
+        console.warn('[VideoQuota] monitor not started:', e.message);
+      }
       console.log('[api] Background index warm-up finished');
     };
     warmIndexesAndTools().catch((e) => console.warn('[api] Background warm-up:', e.message));

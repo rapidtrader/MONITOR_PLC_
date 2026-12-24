@@ -64,7 +64,7 @@ class CameraVideo {
       const after = await col.countDocuments({ machineId: mid, cameraChannel: ch });
       removed += Math.max(0, before - after);
     }
-    return removed;
+    return removed; 
   }
 
   static async ensureIndexes() {
@@ -909,6 +909,26 @@ class CameraVideo {
       if (Number.isFinite(range.end)) opts.end = range.end;
     }
     return bucket.openDownloadStream(new ObjectId(String(gridFsId)), opts);
+  }
+
+  static async deletePendingById(id) {
+    const db = getDatabase();
+    let oid;
+    try {
+      oid = new ObjectId(String(id));
+    } catch {
+      return null;
+    }
+    const doc = await db.collection(PENDING_COLLECTION).findOne({ _id: oid });
+    if (!doc) return null;
+    const bucket = getBucket();
+    try {
+      await bucket.delete(doc.gridFsId);
+    } catch {
+      /* missing gridfs */
+    }
+    await db.collection(PENDING_COLLECTION).deleteOne({ _id: oid });
+    return doc;
   }
 
   static async deleteById(id) {

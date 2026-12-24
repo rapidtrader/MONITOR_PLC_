@@ -45,7 +45,7 @@ export function useMachineInfo() {
           : [];
       return { machines, dbInfos };
     },
-    refetchInterval: 15000,
+    refetchInterval: 5000,
   });
 }
 

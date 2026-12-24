@@ -1,33 +1,47 @@
+import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMachineInfo } from '../hooks/useHmi32Queries';
 import PageLayout from './PageLayout';
+import MachineInfoDetailModal from './machineinfo/MachineInfoDetailModal';
 
 const isOnline = (updatedAt) => {
   if (!updatedAt) return false;
   return Date.now() - new Date(updatedAt).getTime() < 5 * 60 * 1000;
 };
 
-const InfoSection = ({ title, tone, children }) => (
-  <div className="hmi32-info-section">
-    <div className={`hmi32-side__head hmi32-side__head--${tone}`}>{title}</div>
-    <div className="hmi32-info-section__body">{children}</div>
-  </div>
-);
+const passwordHint = (db) => {
+  const p = String(db?.password || '').trim();
+  if (!p) return 'Not set';
+  return '••••••••';
+};
 
-const InfoRow = ({ label, value, highlight = false }) => (
-  <div className={`hmi32-info-row ${highlight ? 'hmi32-info-row--highlight' : ''}`}>
+const fmtWhen = (d) => {
+  if (!d) return '—';
+  try {
+    return new Date(d).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' });
+  } catch {
+    return '—';
+  }
+};
+
+const LiveRow = ({ label, value }) => (
+  <div className="hmi32-info-row hmi32-info-row--compact">
     <span>{label}</span>
-    <strong>{value ?? '-'}</strong>
+    <strong>{value}</strong>
   </div>
 );
 
-const MachineCard = ({ mid, live, db }) => {
+const MachineSummaryCard = ({ mid, live, db, onOpen }) => {
   const state = live?.state || {};
   const gps = live?.gps || {};
   const online = isOnline(live?.updated_at);
+  const clientName = db?.clientName || state?.clientName || '—';
+  const plate = db?.vehiclePlateNo || state?.vehiclePlateNo || '—';
+  const location = db?.location || state?.location || '—';
+  const hasGps = gps.lat != null || gps.latitude != null;
 
   return (
-    <div className="hmi32-card hmi32-info-card">
+    <button type="button" className="hmi32-card hmi32-info-card hmi32-info-card--clickable" onClick={onOpen}>
       <div className="hmi32-banner hmi32-banner--compact">
         <div>
           <p className="hmi32-banner__lbl">Machine ID</p>
@@ -37,55 +51,65 @@ const MachineCard = ({ mid, live, db }) => {
           <span className={`hmi32-status-pill ${online ? 'hmi32-status-pill--on' : ''}`}>
             {online ? 'Online' : 'Offline'}
           </span>
-          <p className="hmi32-banner__event">{live?.lastEvent || 'No recent events'}</p>
+        </div>
+      </div>
+      <div className="hmi32-info-card__summary hmi32-info-card__summary--4">
+        <div>
+          <span className="hmi32-info-card__sum-lbl">Client</span>
+          <strong>{clientName}</strong>
+        </div>
+        <div>
+          <span className="hmi32-info-card__sum-lbl">Location</span>
+          <strong>{location}</strong>
+        </div>
+        <div>
+          <span className="hmi32-info-card__sum-lbl">Plate</span>
+          <strong>{plate}</strong>
+        </div>
+        <div>
+          <span className="hmi32-info-card__sum-lbl">HMI password</span>
+          <strong>{passwordHint(db)}</strong>
         </div>
       </div>
 
-      <div className="hmi32-info-card__body">
-        <InfoSection title="Identity" tone="blue">
-          <InfoRow label="Machine ID" value={mid} highlight />
-          <InfoRow label="Client Name" value={db?.clientName || state?.clientName} />
-          <InfoRow label="Location" value={db?.location || state?.location} />
-          <InfoRow label="Vehicle Plate" value={db?.vehiclePlateNo || state?.vehiclePlateNo} highlight />
-        </InfoSection>
-
-        {live && (
-          <InfoSection title="Live Status" tone="green">
-            <InfoRow
-              label="Last Updated"
-              value={live.updated_at ? new Date(live.updated_at).toLocaleString() : '-'}
+      <div className="hmi32-info-section hmi32-info-card__live">
+        <div className="hmi32-side__head hmi32-side__head--green">Live status</div>
+        <div className="hmi32-info-section__body">
+          <LiveRow label="Last updated" value={fmtWhen(live?.updated_at)} />
+          <LiveRow label="Last event" value={live?.lastEvent || '—'} />
+          {hasGps ? (
+            <LiveRow
+              label="GPS"
+              value={`${Number(gps.lat ?? gps.latitude).toFixed(5)}, ${Number(gps.lng ?? gps.longitude).toFixed(5)}`}
             />
-            <InfoRow label="Last Event" value={live.lastEvent} />
-            {(gps.lat != null || gps.latitude != null) && (
-              <InfoRow
-                label="GPS"
-                value={`${Number(gps.lat ?? gps.latitude).toFixed(5)}, ${Number(gps.lng ?? gps.longitude).toFixed(5)}`}
-              />
-            )}
-            {gps.speed != null && <InfoRow label="Speed" value={`${gps.speed} km/h`} />}
-          </InfoSection>
-        )}
-
-        {db?.updated_at && (
-          <InfoSection title="Database" tone="purple">
-            <InfoRow label="Last Saved" value={new Date(db.updated_at).toLocaleString()} />
-          </InfoSection>
-        )}
+          ) : (
+            <LiveRow label="GPS" value="—" />
+          )}
+          {gps.speed != null ? <LiveRow label="Speed" value={`${gps.speed} km/h`} /> : null}
+        </div>
       </div>
-    </div>
+
+      {db?.updated_at ? (
+        <p className="hmi32-info-card__db-meta">Last saved in DB: {fmtWhen(db.updated_at)}</p>
+      ) : null}
+
+      <p className="hmi32-info-card__hint">Click to edit credentials &amp; identity</p>
+    </button>
   );
 };
 
 const MachineInfoPage = () => {
   const queryClient = useQueryClient();
   const { data, isLoading, error } = useMachineInfo();
+  const [selectedId, setSelectedId] = useState(null);
 
   const machines = data?.machines || [];
   const dbInfos = data?.dbInfos || [];
 
-  const allMachineIds = [
-    ...new Set([...machines.map((m) => m.machineId), ...dbInfos.map((d) => d.machineId)]),
-  ];
+  const allMachineIds = useMemo(
+    () => [...new Set([...machines.map((m) => m.machineId), ...dbInfos.map((d) => d.machineId)])],
+    [machines, dbInfos],
+  );
 
   const onlineCount = allMachineIds.filter((mid) => {
     const live = machines.find((m) => m.machineId === mid);
@@ -94,12 +118,16 @@ const MachineInfoPage = () => {
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['hmi32', 'machine-info'] });
+    queryClient.invalidateQueries({ queryKey: ['hmi32', 'latest'] });
   };
+
+  const selectedLive = selectedId ? machines.find((m) => m.machineId === selectedId) : null;
+  const selectedDb = selectedId ? dbInfos.find((d) => d.machineId === selectedId) : null;
 
   return (
     <PageLayout
       title="Machine Info"
-      subtitle="Identity & status of connected machines"
+      subtitle="Live status on cards — click a machine to edit credentials & identity"
       loading={isLoading}
       loadingText="Loading Machine Info..."
       error={error}
@@ -156,16 +184,26 @@ const MachineInfoPage = () => {
 
           <div className="hmi32-info-grid">
             {allMachineIds.map((mid) => (
-              <MachineCard
+              <MachineSummaryCard
                 key={mid}
                 mid={mid}
                 live={machines.find((m) => m.machineId === mid)}
                 db={dbInfos.find((d) => d.machineId === mid)}
+                onOpen={() => setSelectedId(mid)}
               />
             ))}
           </div>
         </>
       )}
+
+      <MachineInfoDetailModal
+        open={Boolean(selectedId)}
+        machineId={selectedId}
+        live={selectedLive}
+        db={selectedDb}
+        onClose={() => setSelectedId(null)}
+        onSaved={() => refresh()}
+      />
     </PageLayout>
   );
 };

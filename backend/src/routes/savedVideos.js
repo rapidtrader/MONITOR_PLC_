@@ -1,6 +1,7 @@
 const express = require('express');
 const multer = require('multer');
 const SavedVideo = require('../models/SavedVideo');
+const { scheduleVideoStorageQuotaEnforce } = require('../services/videoStorageQuota');
 const { scopedApiAuth } = require('../middleware/scopedApiAuth');
 const { resolveMachineFilter, filterByMachineScope, assertMachineAllowed } = require('../constants/machineAccess');
 
@@ -56,6 +57,7 @@ async function persistSavedUpload(file, body) {
   });
   streamMetaCache.delete(String(doc._id));
   SavedVideo.notifyRealtime(doc);
+  scheduleVideoStorageQuotaEnforce();
   return doc;
 }
 

@@ -2,6 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const CameraVideo = require('../models/CameraVideo');
 const { emitCameraVideoUpdate, emitCameraVideoSerialized, emitCameraVideoDeleted } = require('../realtime');
+const { scheduleVideoStorageQuotaEnforce } = require('../services/videoStorageQuota');
 const { scopedApiAuth } = require('../middleware/scopedApiAuth');
 const { resolveMachineFilter, assertMachineAllowed, filterByMachineScope } = require('../constants/machineAccess');
 
@@ -62,6 +63,7 @@ async function persistCameraUpload(file, body) {
     console.warn(`[CameraVideo] slow save ${ms}ms ${doc.machineId}/${doc.cameraChannel}`);
   }
   emitCameraVideoUpdate(doc);
+  scheduleVideoStorageQuotaEnforce();
   return doc;
 }
 

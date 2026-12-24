@@ -1453,6 +1453,180 @@ body {
   gap: 0.65rem;
 }
 
+.hmi32-info-card--clickable {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 1px solid #e8ecf4;
+  cursor: pointer;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+.hmi32-info-card--clickable:hover {
+  border-color: #c4b5fd;
+  box-shadow: 0 10px 28px rgba(124, 58, 237, 0.12);
+  transform: translateY(-1px);
+}
+
+.hmi32-info-card--clickable:focus-visible {
+  outline: 2px solid #7c3aed;
+  outline-offset: 2px;
+}
+
+.hmi32-info-card__summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  padding: 0.75rem 0.85rem 0.35rem;
+  font-size: 0.78rem;
+}
+
+.hmi32-info-card__summary--4 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.hmi32-info-card__live {
+  margin: 0 0.85rem 0.5rem;
+}
+
+.hmi32-info-card__live .hmi32-info-section__body {
+  padding: 0.25rem 0.65rem 0.4rem;
+}
+
+.hmi32-info-row--compact {
+  padding: 0.35rem 0;
+  font-size: 0.76rem;
+}
+
+.hmi32-info-card__db-meta {
+  margin: 0;
+  padding: 0 0.85rem 0.35rem;
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+.hmi32-info-card__summary strong {
+  display: block;
+  color: #111827;
+  font-weight: 600;
+  margin-top: 0.15rem;
+  word-break: break-word;
+}
+
+.hmi32-info-card__sum-lbl {
+  color: #94a3b8;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.hmi32-info-card__hint {
+  margin: 0;
+  padding: 0 0.85rem 0.75rem;
+  font-size: 0.72rem;
+  color: #7c3aed;
+  font-weight: 600;
+}
+
+@media (max-width: 560px) {
+  .hmi32-info-card__summary {
+    grid-template-columns: 1fr;
+  }
+}
+
+.machine-info-modal__section {
+  margin-bottom: 0.85rem;
+}
+
+.machine-info-modal__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.85rem;
+  background: #fff;
+}
+
+.machine-info-modal__fields--2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.75rem;
+}
+
+@media (max-width: 560px) {
+  .machine-info-modal__fields--2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.machine-info-modal__label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.machine-info-modal__label--full {
+  grid-column: 1 / -1;
+}
+
+.machine-info-modal__input {
+  font-weight: 500;
+  font-size: 0.88rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  color: #0f172a;
+  background: #f8fafc;
+}
+
+.machine-info-modal__input:focus {
+  outline: none;
+  border-color: #7c3aed;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.15);
+}
+
+.machine-info-modal__input:read-only {
+  color: #64748b;
+  background: #f1f5f9;
+}
+
+.machine-info-modal__password-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.machine-info-modal__password-row .machine-info-modal__input {
+  flex: 1;
+}
+
+.machine-info-modal__head-meta {
+  margin: 0.35rem 0 0;
+  font-size: 0.78rem;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.machine-info-modal__status--on {
+  color: #16a34a;
+  font-weight: 700;
+}
+
+.machine-info-modal__status--off {
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+.machine-info-modal__meta {
+  margin: 0.5rem 0 0;
+  font-size: 0.75rem;
+  color: #94a3b8;
+}
+
 .hmi32-banner--compact {
   margin-bottom: 0;
   border-radius: 0;
