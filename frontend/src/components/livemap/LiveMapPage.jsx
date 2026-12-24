@@ -116,7 +116,7 @@ const LiveMapPage = () => {
       <header className="live-map-page__head">
         <div>
           <h1>GPS Tracking</h1>
-          <p>Live Map · same latest fix as GPS Tracking (gps_locations)</p>
+          <p>Live Map · Google Maps · same latest fix as GPS Tracking (gps_locations)</p>
         </div>
         <div className="live-map-page__head-meta">
           <span>Updated: {fleet?.updatedAt ? fmtLu(fleet.updatedAt) : '—'}</span>

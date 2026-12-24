@@ -1,4 +1,4 @@
-import { apiUrl, fetchApi } from './client';
+import { apiUrl, fetchApi, apiAuthHeaders } from './client';
 import {
   buildFleetPayload,
   resolveMachineEnrich,
@@ -14,7 +14,9 @@ async function fetchLiveMapFleetFromGps() {
     Promise.all(
       ids.map(async (id) => {
         try {
-          const res = await fetch(apiUrl(`/api/gps/latest/${encodeURIComponent(id)}`));
+          const res = await fetch(apiUrl(`/api/gps/latest/${encodeURIComponent(id)}`), {
+            headers: apiAuthHeaders(),
+          });
           if (!res.ok) return null;
           const body = await res.json().catch(() => ({}));
           return body.data || null;
@@ -51,7 +53,7 @@ async function fetchLiveMapFleetFromGps() {
 }
 
 export async function fetchLiveMapFleet() {
-  const res = await fetch(apiUrl('/api/live-map/fleet'));
+  const res = await fetch(apiUrl('/api/live-map/fleet'), { headers: apiAuthHeaders() });
   const data = await res.json().catch(() => ({}));
 
   if (res.ok && data.success !== false && data.data?.vehicles) {

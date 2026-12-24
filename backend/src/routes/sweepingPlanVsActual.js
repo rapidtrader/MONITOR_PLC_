@@ -1,15 +1,28 @@
 const express = require('express');
 const SweepingPlanVsActual = require('../models/SweepingPlanVsActual');
+const { scopedApiAuth } = require('../middleware/scopedApiAuth');
+const { resolveMachineFilter, filterByMachineScope } = require('../constants/machineAccess');
 
 const router = express.Router();
+router.use(scopedApiAuth);
 
 router.get('/', async (req, res) => {
   try {
+    const requested = req.query.machineId;
+    if (req.auth) resolveMachineFilter(req.auth, requested);
+    const refresh =
+      req.query.refresh === '1' ||
+      req.query.refresh === 'true' ||
+      req.query.recompute === '1';
     const data = await SweepingPlanVsActual.report({
       projectId: req.query.projectId,
       planDate: req.query.planDate || req.query.date,
-      machineId: req.query.machineId,
+      machineId: requested,
+      refresh,
     });
+    if (req.auth && Array.isArray(data?.machines)) {
+      data.machines = filterByMachineScope(req.auth, data.machines);
+    }
     return res.json({ success: true, data });
   } catch (error) {
     const status = error.status || 500;

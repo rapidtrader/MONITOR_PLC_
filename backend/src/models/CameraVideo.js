@@ -1,8 +1,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { ObjectId } = require('mongodb');
-const { getDatabase } = require('../mongodb');
+const { ObjectId, getDatabase } = require('../mongodb');
 const { concatVideoFiles, withTempDir, withChannelLock } = require('../utils/videoConcat');
 
 const COLLECTION = 'camera_videos';
@@ -32,8 +31,8 @@ const mergeDebounceTimers = new Map();
 const mergeRunning = new Set();
 
 const getBucket = () => {
-  const { GridFSBucket } = require('mongodb');
-  return new GridFSBucket(getDatabase(), { bucketName: BUCKET_NAME });
+  const { GridFSBucket: Gfs } = require('../mongodb');
+  return new Gfs(getDatabase(), { bucketName: BUCKET_NAME });
 };
 
 class CameraVideo {
@@ -167,14 +166,14 @@ class CameraVideo {
     gridFsDeleteTimers.set(id, timer);
   }
 
-  static uploadBufferToGridFs(buffer, safeName, mimeType, metadata) {
+  static async uploadBufferToGridFs(buffer, safeName, mimeType, metadata) {
     const bucket = getBucket();
     const sizeBytes = buffer.length;
+    const uploadStream = await bucket.openUploadStream(safeName, {
+      contentType: mimeType || 'video/mp4',
+      metadata,
+    });
     return new Promise((resolve, reject) => {
-      const uploadStream = bucket.openUploadStream(safeName, {
-        contentType: mimeType || 'video/mp4',
-        metadata,
-      });
       uploadStream.end(buffer);
       uploadStream.on('finish', () => resolve({ gridFsId: uploadStream.id, sizeBytes }));
       uploadStream.on('error', reject);
@@ -388,14 +387,14 @@ class CameraVideo {
     });
   }
 
-  static uploadFileToGridFs(filePath, safeName, mimeType, metadata) {
+  static async uploadFileToGridFs(filePath, safeName, mimeType, metadata) {
     const bucket = getBucket();
     const sizeBytes = fs.statSync(filePath).size;
+    const uploadStream = await bucket.openUploadStream(safeName, {
+      contentType: mimeType || 'video/mp4',
+      metadata,
+    });
     return new Promise((resolve, reject) => {
-      const uploadStream = bucket.openUploadStream(safeName, {
-        contentType: mimeType || 'video/mp4',
-        metadata,
-      });
       fs.createReadStream(filePath)
         .pipe(uploadStream)
         .on('error', reject);

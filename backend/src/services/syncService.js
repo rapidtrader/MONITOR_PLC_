@@ -2,9 +2,9 @@ const { MongoClient } = require('mongodb');
 
 const COLLECTIONS = [
   'hmi32_latest',
-  'hmi32_history',
+  'machine_logs',
   'machineinfos',
-  'productionrunlogs',
+  'suction_log',
   'runtime_data',
 ];
 
@@ -30,9 +30,15 @@ const upsertDocs = async (targetDb, collectionName, docs, keyField) => {
   return docs.length;
 };
 
-const syncNewerDocs = async (sourceDb, targetDb, collectionName, dateField) => {
+const syncNewerDocs = async (
+  sourceDb,
+  targetDb,
+  targetCollection,
+  dateField,
+  sourceCollection = targetCollection
+) => {
   const latest = await targetDb
-    .collection(collectionName)
+    .collection(targetCollection)
     .find({})
     .sort({ [dateField]: -1 })
     .limit(1)
@@ -40,12 +46,15 @@ const syncNewerDocs = async (sourceDb, targetDb, collectionName, dateField) => {
 
   const since = latest[0]?.[dateField] || new Date(0);
   const docs = await sourceDb
-    .collection(collectionName)
+    .collection(sourceCollection)
     .find({ [dateField]: { $gt: since } })
     .toArray();
 
   if (!docs.length) return 0;
-  await targetDb.collection(collectionName).insertMany(docs, { ordered: false });
+  for (const doc of docs) {
+    if (!doc.gps && targetCollection === 'machine_logs') doc.gps = {};
+  }
+  await targetDb.collection(targetCollection).insertMany(docs, { ordered: false });
   return docs.length;
 };
 
@@ -66,8 +75,20 @@ const syncHmi32Data = async (targetDb) => {
     const latestDocs = await sourceDb.collection('hmi32_latest').find({}).toArray();
     stats.hmi32_latest = await upsertDocs(targetDb, 'hmi32_latest', latestDocs, 'machineId');
 
-    stats.hmi32_history = await syncNewerDocs(sourceDb, targetDb, 'hmi32_history', 'updated_at');
-    stats.productionrunlogs = await syncNewerDocs(sourceDb, targetDb, 'productionrunlogs', 'created_at');
+    stats.machine_logs = await syncNewerDocs(
+      sourceDb,
+      targetDb,
+      'machine_logs',
+      'updated_at',
+      'hmi32_history'
+    );
+    stats.suction_log = await syncNewerDocs(
+      sourceDb,
+      targetDb,
+      'suction_log',
+      'created_at',
+      'productionrunlogs'
+    );
 
     const machineDocs = await sourceDb.collection('machineinfos').find({}).toArray();
     stats.machineinfos = await upsertDocs(targetDb, 'machineinfos', machineDocs, 'machineId');

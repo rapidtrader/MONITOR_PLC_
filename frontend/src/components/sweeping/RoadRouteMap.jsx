@@ -1,8 +1,13 @@
-import { useEffect, useRef } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import { useEffect, useRef, useState } from 'react';
+import {
+  clearGoogleOverlays,
+  fitBoundsWithMaxZoom,
+  getGoogleMapsApiKey,
+  googleMapInteractionOptions,
+  loadGoogleMaps,
+} from '../../utils/loadGoogleMaps';
 
-const DEFAULT_CENTER = [28.594, 77.0255];
+const DEFAULT_CENTER = { lat: 28.594, lng: 77.0255 };
 const DEFAULT_ZOOM = 14;
 
 export default function RoadRouteMap({
@@ -15,100 +20,158 @@ export default function RoadRouteMap({
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
-  const layerRef = useRef(null);
+  const overlaysRef = useRef([]);
+  const clickListenerRef = useRef(null);
   const clickRef = useRef(onMapClick);
   const mapClickOnRef = useRef(mapClickOn);
+  const [mapError, setMapError] = useState('');
+  const [mapsReady, setMapsReady] = useState(false);
 
   clickRef.current = onMapClick;
   mapClickOnRef.current = mapClickOn;
 
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
-
-    const map = L.map(containerRef.current, {
-      scrollWheelZoom: true,
-      zoomControl: true,
-    }).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
-
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap',
-      maxZoom: 19,
-    }).addTo(map);
-
-    const group = L.layerGroup().addTo(map);
-    mapRef.current = map;
-    layerRef.current = group;
-
-    map.on('click', (e) => {
-      if (!clickRef.current || !mapClickOnRef.current) return;
-      clickRef.current({ lat: e.latlng.lat, lng: e.latlng.lng });
-    });
-
+    const key = getGoogleMapsApiKey();
+    if (!key) {
+      setMapError('Set VITE_GOOGLE_MAPS_API_KEY in frontend/.env and restart npm run dev.');
+      return undefined;
+    }
+    let cancelled = false;
+    loadGoogleMaps(key)
+      .then((maps) => {
+        if (cancelled || !containerRef.current || mapRef.current) return;
+        const map = new maps.Map(containerRef.current, {
+          center: DEFAULT_CENTER,
+          zoom: DEFAULT_ZOOM,
+          mapTypeControl: true,
+          streetViewControl: false,
+          fullscreenControl: true,
+          zoomControl: true,
+          clickableIcons: false,
+          ...googleMapInteractionOptions,
+        });
+        mapRef.current = map;
+        setMapsReady(true);
+        setMapError('');
+      })
+      .catch((e) => {
+        if (!cancelled) setMapError(e.message || 'Google Maps could not load');
+      });
     return () => {
-      map.remove();
-      mapRef.current = null;
-      layerRef.current = null;
+      cancelled = true;
     };
   }, []);
 
   useEffect(() => {
     const map = mapRef.current;
-    const group = layerRef.current;
-    if (!map || !group) return;
+    const maps = window.google?.maps;
+    if (!map || !maps || !mapsReady) return;
 
-    group.clearLayers();
+    if (clickListenerRef.current) {
+      maps.event.removeListener(clickListenerRef.current);
+      clickListenerRef.current = null;
+    }
+    clickListenerRef.current = map.addListener('click', (e) => {
+      if (readOnly || !clickRef.current || !mapClickOnRef.current) return;
+      clickRef.current({ lat: e.latLng.lat(), lng: e.latLng.lng() });
+    });
+
+    return () => {
+      if (clickListenerRef.current) {
+        maps.event.removeListener(clickListenerRef.current);
+        clickListenerRef.current = null;
+      }
+    };
+  }, [mapsReady, readOnly]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const maps = window.google?.maps;
+    if (!map || !maps || !mapsReady) return;
+
+    clearGoogleOverlays(overlaysRef.current);
+
     const sorted = [...points]
       .filter((p) => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)))
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
     if (!sorted.length) {
-      map.setView(DEFAULT_CENTER, DEFAULT_ZOOM);
-      return;
+      map.setCenter(DEFAULT_CENTER);
+      map.setZoom(DEFAULT_ZOOM);
+      return undefined;
     }
 
-    const latLngs = sorted.map((p) => [Number(p.lat), Number(p.lng)]);
+    const bounds = new maps.LatLngBounds();
 
     sorted.forEach((p, idx) => {
       const lat = Number(p.lat);
       const lng = Number(p.lng);
-      const marker = L.circleMarker([lat, lng], {
-        radius: 6,
-        color: '#5b21b6',
-        weight: 2,
-        fillColor: '#a78bfa',
-        fillOpacity: 0.9,
+      bounds.extend({ lat, lng });
+      const marker = new maps.Marker({
+        position: { lat, lng },
+        map,
+        icon: {
+          path: maps.SymbolPath.CIRCLE,
+          scale: 6,
+          fillColor: '#a78bfa',
+          fillOpacity: 0.9,
+          strokeColor: '#5b21b6',
+          strokeWeight: 2,
+        },
       });
-      marker.bindPopup(`Point ${idx + 1}<br/>${lat.toFixed(6)}, ${lng.toFixed(6)}`);
-      marker.addTo(group);
+      const info = new maps.InfoWindow({
+        content: `Point ${idx + 1}<br/>${lat.toFixed(6)}, ${lng.toFixed(6)}`,
+      });
+      marker.addListener('click', () => info.open({ map, anchor: marker }));
+      overlaysRef.current.push(marker);
     });
 
-    if (previewOn && latLngs.length > 1) {
-      L.polyline(latLngs, { color: '#6d28d9', weight: 4, opacity: 0.85 }).addTo(group);
+    if (previewOn && sorted.length > 1) {
+      const path = sorted.map((p) => ({ lat: Number(p.lat), lng: Number(p.lng) }));
+      const line = new maps.Polyline({
+        path,
+        strokeColor: '#6d28d9',
+        strokeOpacity: 0.85,
+        strokeWeight: 4,
+        geodesic: true,
+      });
+      line.setMap(map);
+      overlaysRef.current.push(line);
     }
 
-    const bounds = L.latLngBounds(latLngs);
-    map.fitBounds(bounds, { padding: [32, 32], maxZoom: 17 });
-  }, [points, previewOn]);
+    return fitBoundsWithMaxZoom(map, bounds, { top: 32, right: 32, bottom: 32, left: 32 }, 17);
+  }, [points, previewOn, mapsReady]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    if (readOnly || !mapClickOn) el.style.cursor = 'default';
+    else el.style.cursor = 'crosshair';
+  }, [mapClickOn, readOnly, mapsReady]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    if (readOnly || !mapClickOn) {
-      map.getContainer().style.cursor = 'default';
-    } else {
-      map.getContainer().style.cursor = 'crosshair';
-    }
-  }, [mapClickOn, readOnly]);
+    const t = setTimeout(() => {
+      window.google?.maps?.event?.trigger(map, 'resize');
+    }, 120);
+    return () => clearTimeout(t);
+  }, [height, points.length, mapsReady]);
 
   return (
     <div className="sweep-road-map">
+      {mapError ? (
+        <p className="sweep-road-map__hint" style={{ color: '#b91c1c' }}>
+          {mapError}
+        </p>
+      ) : null}
       <div
         ref={containerRef}
         className="sweep-road-map__canvas"
         style={{ height, width: '100%' }}
         aria-label="Road GPS route map"
       />
-      {!readOnly && mapClickOn && (
+      {!readOnly && mapClickOn && !mapError && (
         <p className="sweep-road-map__hint">Tap / Click on map to add GPS points</p>
       )}
     </div>

@@ -24,6 +24,9 @@ export const APP_ROUTES = {
   SWEEPING_DAILY_PLAN: '/app/sweeping-mgmt/daily-plan',
   SWEEPING_MACHINE_TRACKING: '/app/sweeping-mgmt/machine-tracking',
   SWEEPING_PLAN_VS_ACTUAL: '/app/sweeping-mgmt/plan-vs-actual',
+  SUPERADMIN: '/app/superadmin',
+  ADMIN: '/app/admin',
+  USERS: '/app/users',
 };
 
 /** Convenience aliases used across the UI */
@@ -47,6 +50,12 @@ export const ROUTES = {
   SWEEPING_DAILY_PLAN: APP_ROUTES.SWEEPING_DAILY_PLAN,
   SWEEPING_MACHINE_TRACKING: APP_ROUTES.SWEEPING_MACHINE_TRACKING,
   SWEEPING_PLAN_VS_ACTUAL: APP_ROUTES.SWEEPING_PLAN_VS_ACTUAL,
+  SUPERADMIN: APP_ROUTES.SUPERADMIN,
+  ADMIN: APP_ROUTES.ADMIN,
+  USERS: APP_ROUTES.USERS,
+  /** @deprecated use ADMIN / USERS */
+  ACCOUNTS_ADMINS: APP_ROUTES.ADMIN,
+  ACCOUNTS_USERS: APP_ROUTES.USERS,
 };
 
 /** Old bookmarks → new paths */
@@ -62,6 +71,10 @@ export const LEGACY_REDIRECTS = [
   { from: '/live-map', to: APP_ROUTES.LIVE_MAP },
   { from: '/sweeper-monitoring', to: APP_ROUTES.SWEEPER_MONITORING },
   { from: '/vehicle-history', to: APP_ROUTES.VEHICLE_HISTORY },
+  { from: '/app/sweeping-mgmt/users-roles', to: APP_ROUTES.ADMIN },
+  { from: '/app/users-roles', to: APP_ROUTES.ADMIN },
+  { from: '/app/accounts/admins', to: APP_ROUTES.ADMIN },
+  { from: '/app/accounts/users', to: APP_ROUTES.USERS },
 ];
 
 export function defaultAuthedPath() {

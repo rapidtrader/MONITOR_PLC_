@@ -371,6 +371,12 @@ body {
   flex-direction: column;
   gap: 0.34rem;
   overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.app-sidebar__nav::-webkit-scrollbar {
+  display: none;
 }
 
 .app-sidebar__link {
@@ -1818,6 +1824,130 @@ body {
   background: #dc2626;
   padding: 2px 6px;
   border-radius: 4px;
+  z-index: 1;
+}
+
+.hmi32-live-expand-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  color: #fff;
+  background: rgba(17, 24, 39, 0.72);
+  backdrop-filter: blur(4px);
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.hmi32-live-expand-btn:hover {
+  background: rgba(88, 28, 135, 0.92);
+  transform: scale(1.05);
+}
+
+.hmi32-live-frame-wrap--clickable {
+  cursor: pointer;
+}
+
+/* YouTube-style full screen live player */
+.hmi32-camera-fs-player {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+}
+
+.hmi32-camera-fs-player--open {
+  display: flex;
+}
+
+.hmi32-camera-fs-player:fullscreen,
+.hmi32-camera-fs-player:-webkit-full-screen {
+  display: flex;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+}
+
+.hmi32-camera-fs-player__img {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  max-width: 100vw;
+  max-height: 100vh;
+  object-fit: contain;
+  display: block;
+  user-select: none;
+}
+
+.hmi32-camera-fs-player__top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.75), transparent);
+  pointer-events: none;
+}
+
+.hmi32-camera-fs-player__title {
+  margin: 0;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+.hmi32-camera-fs-player__exit {
+  position: absolute;
+  bottom: 1.25rem;
+  right: 1.25rem;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.15);
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+
+.hmi32-camera-fs-player__exit:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.hmi32-camera-fs-player__hint {
+  position: absolute;
+  bottom: 1.35rem;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.65);
+  pointer-events: none;
 }
 
 .hmi32-video-item {
@@ -2116,9 +2246,18 @@ body {
   inset: 0;
   z-index: 100;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: 1rem;
+  padding: 0.75rem;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (min-width: 640px) {
+  .sweep-modal {
+    align-items: center;
+    padding: 1rem;
+  }
 }
 
 .sweep-modal__backdrop {
@@ -2137,6 +2276,85 @@ body {
   border-radius: 12px;
   box-shadow: 0 24px 48px rgba(0, 0, 0, 0.18);
   overflow: hidden;
+}
+
+.sweep-modal__panel--wide {
+  max-width: min(640px, 100%);
+}
+
+.sweep-modal__panel--tall {
+  max-height: min(92vh, 920px);
+  display: flex;
+  flex-direction: column;
+  margin: auto 0;
+}
+
+.sweep-modal__form-col {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.sweep-modal__body--scroll {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sweep-modal__foot--bar {
+  flex-shrink: 0;
+  margin-top: 0;
+  padding: 0.75rem 1.15rem 1rem;
+  border-top: 1px solid #f3f4f6;
+  background: #fff;
+}
+
+.sweep-access-form__grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.sweep-access-users__hint--last {
+  margin: 0 0 0.25rem;
+}
+
+.sweep-modules-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0.75rem 0 1rem;
+}
+
+.sweep-modules-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.sweep-modules-check input {
+  margin-top: 0.15rem;
+  flex-shrink: 0;
+}
+
+.sweep-access-users__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  justify-content: flex-end;
+}
+
+.sweep-access-users__module-count {
+  font-variant-numeric: tabular-nums;
+  color: #475569;
+}
+
+.sweep-btn--violet-text {
+  color: #6d28d9;
 }
 
 .sweep-modal__head {
@@ -2255,6 +2473,65 @@ body {
   .sweep-field-row {
     grid-template-columns: 1fr;
   }
+
+  .sweep-access-form__grid-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .sweep-modules-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .sweep-modal__panel--tall {
+    max-height: none;
+    margin: 0;
+  }
+
+  .sweep-modal__foot--bar {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .sweep-modal__foot--bar .hmi32-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .sweep-accounts-table thead th,
+  .sweep-accounts-table tbody td {
+    padding: 0.55rem 0.65rem;
+    font-size: 0.72rem;
+  }
+
+  .sweep-access-users__actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sweep-access-users__actions .hmi32-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+.sweep-accounts-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sweep-accounts-table {
+  min-width: 520px;
+}
+
+/* hmi32-table th sets light bg; sweep-table sets light text — fix contrast */
+.sweep-accounts-table thead {
+  background: linear-gradient(90deg, #5b21b6 0%, #6d28d9 100%);
+}
+
+.sweep-accounts-table thead th {
+  color: #f5f3ff;
+  background: transparent;
+  border-bottom: none;
 }
 
 .sweep-badge--with-dot {
@@ -2515,6 +2792,10 @@ body {
 
 .sweep-daily-plan__gen-btn {
   white-space: nowrap;
+  margin-left: auto;
+  min-height: 42px;
+  padding-left: 1.15rem;
+  padding-right: 1.15rem;
 }
 
 .sweep-daily-plan__empty {
@@ -2611,9 +2892,18 @@ body {
   font-size: 0.88rem;
 }
 
-.sweep-machine-plan__plate {
-  opacity: 0.9;
-  font-weight: 400;
+.sweep-machine-plan__title {
+  font-weight: 600;
+}
+
+.sweep-machine-plan__vehicle {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 0.2rem 0.55rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.35);
 }
 
 .sweep-machine-plan__head-actions {
@@ -2635,13 +2925,21 @@ body {
   border-bottom: 1px solid #f3f4f6;
 }
 
+.sweep-machine-plan__capacity-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.45rem;
+}
+
 .sweep-machine-plan__capacity-labels {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem 1.25rem;
   font-size: 0.78rem;
   color: #6b7280;
-  margin-bottom: 0.45rem;
 }
 
 .sweep-capacity-bar {
@@ -2826,6 +3124,51 @@ body {
   white-space: nowrap;
 }
 
+.sweep-pva-saved-meta {
+  margin: 0 1rem 0.75rem;
+  font-size: 0.78rem;
+  color: #6b7280;
+}
+
+.sweep-access-users__form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.75rem 1rem;
+  padding: 1rem;
+  align-items: end;
+}
+
+.sweep-access-users__error {
+  margin: 0 1rem 0.5rem;
+  color: #b91c1c;
+  font-size: 0.82rem;
+}
+
+.sweep-access-users__hint {
+  margin: 0 1rem 1rem;
+  font-size: 0.75rem;
+  color: #6b7280;
+}
+
+.sweep-access-users__locked {
+  color: #9ca3af;
+}
+
+.sweep-badge--role-superadmin {
+  background: #4c1d95;
+  color: #fff;
+}
+
+.sweep-badge--role-admin {
+  background: #1d4ed8;
+  color: #fff;
+}
+
+.sweep-badge--role-user {
+  background: #64748b;
+  color: #fff;
+}
+
 .sweep-pva-stats {
   grid-template-columns: repeat(6, 1fr);
 }
@@ -2894,6 +3237,25 @@ body {
 
 .sweep-pva-legend__actual {
   background: #16a34a;
+}
+
+.sweep-pva-legend-wrap--blink .sweep-pva-legend__planned,
+.sweep-pva-legend-wrap--blink .sweep-pva-legend__actual {
+  animation: sweep-pva-route-blink 1.04s ease-in-out infinite;
+}
+
+.sweep-pva-legend-wrap--blink .sweep-pva-legend__actual {
+  animation-delay: 0.52s;
+}
+
+@keyframes sweep-pva-route-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
 }
 
 /* —— Live Map Fleet —— */

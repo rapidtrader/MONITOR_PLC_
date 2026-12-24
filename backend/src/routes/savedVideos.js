@@ -1,8 +1,11 @@
 const express = require('express');
 const multer = require('multer');
 const SavedVideo = require('../models/SavedVideo');
+const { scopedApiAuth } = require('../middleware/scopedApiAuth');
+const { resolveMachineFilter, filterByMachineScope, assertMachineAllowed } = require('../constants/machineAccess');
 
 const router = express.Router();
+router.use(scopedApiAuth);
 
 const streamMetaCache = new Map();
 const STREAM_META_TTL_MS = 120_000;
@@ -92,7 +95,12 @@ router.post('/', upload.single('video'), async (req, res) => {
 
 router.get('/', async (req, res) => {
   try {
-    const machineId = String(req.query.machineId || '').trim() || undefined;
+    const requested = String(req.query.machineId || '').trim() || undefined;
+    let machineId = requested;
+    if (req.auth) {
+      const scope = resolveMachineFilter(req.auth, requested);
+      if (scope.machineId && typeof scope.machineId === 'string') machineId = scope.machineId;
+    }
     const source = String(req.query.source || '').trim() || undefined;
     const cameraChannel = String(req.query.cameraChannel || '').trim() || undefined;
     const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 100;
@@ -104,10 +112,11 @@ router.get('/', async (req, res) => {
       limit,
       skip,
     });
+    const scoped = req.auth ? filterByMachineScope(req.auth, rows) : rows;
     return res.json({
       success: true,
-      data: rows.map((r) => SavedVideo.serialize(r)),
-      total,
+      data: scoped.map((r) => SavedVideo.serialize(r)),
+      total: req.auth ? scoped.length : total,
       limit: lim,
       skip: sk,
     });
@@ -130,8 +139,7 @@ router.get('/:id/stream', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Video not found' });
     }
 
-    const { getDatabase } = require('../mongodb');
-    const { GridFSBucket } = require('mongodb');
+    const { getDatabase, GridFSBucket } = require('../mongodb');
     const bucket = new GridFSBucket(getDatabase(), { bucketName: 'saved_videos_fs' });
 
     const mime = meta.contentType || doc.mimeType || 'video/mp4';

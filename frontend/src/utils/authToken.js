@@ -78,3 +78,13 @@ export function hasUsableStoredSession() {
   const { token } = readStoredAuth();
   return Boolean(token) && !isAuthTokenExpired(token);
 }
+
+export function getRoleFromToken(token) {
+  const payload = decodeJwtPayload(token);
+  return String(payload?.role || '').trim() || 'user';
+}
+
+export function getAllowedModulesFromToken(token) {
+  const payload = decodeJwtPayload(token);
+  return Array.isArray(payload?.allowedModules) ? payload.allowedModules : [];
+}

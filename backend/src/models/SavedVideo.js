@@ -1,6 +1,5 @@
 /** Append-only video archive (Pi → POST /api/saved-videos). No replace / merge. */
-const { ObjectId } = require('mongodb');
-const { getDatabase } = require('../mongodb');
+const { ObjectId, getDatabase, GridFSBucket } = require('../mongodb');
 const { emitSavedVideoNew } = require('../realtime');
 
 const COLLECTION = 'saved_videos';
@@ -9,10 +8,7 @@ const BUCKET_NAME = 'saved_videos_fs';
 const minBytes = () =>
   Math.max(4096, Number(process.env.SAVED_VIDEO_MIN_BYTES) || 12 * 1024);
 
-const getBucket = () => {
-  const { GridFSBucket } = require('mongodb');
-  return new GridFSBucket(getDatabase(), { bucketName: BUCKET_NAME });
-};
+const getBucket = () => new GridFSBucket(getDatabase(), { bucketName: BUCKET_NAME });
 
 class SavedVideo {
   static async ensureIndexes() {
@@ -91,7 +87,9 @@ class SavedVideo {
     const segDur = Number.isFinite(Number(durationSec)) ? Number(durationSec) : null;
     const displayTitle = String(title || safeName).trim() || safeName;
 
-    const gridFsId = new ObjectId();
+    const { allocateNextId } = require('../db/sequentialId');
+    const { getPool } = require('../db/mysqlPool');
+    const gridFsId = new ObjectId(await allocateNextId(getPool(), 'media_files'));
     await new Promise((resolve, reject) => {
       const upload = bucket.openUploadStreamWithId(gridFsId, safeName, {
         contentType: mime,

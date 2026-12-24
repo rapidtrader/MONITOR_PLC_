@@ -1,5 +1,5 @@
 class SuctionSession {
-  static collection = 'productionrunlogs';
+  static collection = 'suction_log';
 
   static async insert(doc) {
     const db = require('../mongodb').getDatabase();
@@ -15,10 +15,14 @@ class SuctionSession {
     });
   }
 
-  static async findAll({ machineId, date, limit } = {}) {
+  static async findAll({ machineId, machineIdIn, date, limit } = {}) {
     const db = require('../mongodb').getDatabase();
     const filter = {};
-    if (machineId) filter.machine_id = machineId;
+    if (Array.isArray(machineIdIn)) {
+      filter.machine_id = {
+        $in: machineIdIn.length ? machineIdIn : ['__no_machines_assigned__'],
+      };
+    } else if (machineId) filter.machine_id = machineId;
     if (date) filter.date = date;
 
     let cursor = db.collection(this.collection).find(filter).sort({ created_at: -1 });

@@ -1,6 +1,7 @@
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { apiUrl } from '../api/client';
+import { authFetch } from '../api/authFetch';
 import LoginForm from './LoginForm';
 import SignUpForm from './SignUpForm';
 import { AUTH_ROUTES } from '../routes/paths';
@@ -11,12 +12,13 @@ export const LoginPage = () => {
   const { data: allowSignup = false, isLoading } = useQuery({
     queryKey: ['auth', 'signup-available'],
     queryFn: async () => {
-      const response = await fetch(apiUrl('/api/auth/signup-available'));
+      const response = await authFetch(apiUrl('/api/auth/signup-available'));
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.success === false) return false;
       return Boolean(data.allowSignup);
     },
     staleTime: 30_000,
+    retry: 2,
   });
 
   return (
@@ -33,12 +35,13 @@ export const SignUpPage = () => {
   const { data: allowSignup = false, isLoading } = useQuery({
     queryKey: ['auth', 'signup-available'],
     queryFn: async () => {
-      const response = await fetch(apiUrl('/api/auth/signup-available'));
+      const response = await authFetch(apiUrl('/api/auth/signup-available'));
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.success === false) return false;
       return Boolean(data.allowSignup);
     },
     staleTime: 30_000,
+    retry: 2,
   });
 
   if (isLoading) {
@@ -50,7 +53,13 @@ export const SignUpPage = () => {
   }
 
   if (!allowSignup) {
-    return <Navigate to={AUTH_ROUTES.LOGIN} replace />;
+    return (
+      <Navigate
+        to={AUTH_ROUTES.LOGIN}
+        replace
+        state={{ notice: 'Registration is closed. An account already exists — please sign in.' }}
+      />
+    );
   }
 
   return <SignUpForm onSwitchToLogin={() => navigate(AUTH_ROUTES.LOGIN)} />;

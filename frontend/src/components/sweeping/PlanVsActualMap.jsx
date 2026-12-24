@@ -1,70 +1,201 @@
-import { useEffect, useRef } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import { useEffect, useRef, useState } from 'react';
+import {
+  clearGoogleOverlays,
+  fitBoundsWithMaxZoom,
+  getGoogleMapsApiKey,
+  googleMapInteractionOptions,
+  loadGoogleMaps,
+} from '../../utils/loadGoogleMaps';
 
-const DEFAULT_CENTER = [28.594, 77.0255];
+const DEFAULT_CENTER = { lat: 28.594, lng: 77.0255 };
 const DEFAULT_ZOOM = 12;
+const BLINK_MS = 520;
+const BLINK_HIGH = 0.95;
+const BLINK_LOW = 0.22;
+
+function plannedPolylineOptions(path) {
+  return {
+    path,
+    strokeColor: '#6d28d9',
+    strokeOpacity: 0.9,
+    strokeWeight: 5,
+    geodesic: true,
+  };
+}
 
 export default function PlanVsActualMap({ plannedPolylines = [], actualTrack = [], height = 340 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
-  const layerRef = useRef(null);
+  const overlaysRef = useRef([]);
+  const [mapError, setMapError] = useState('');
+  const [mapsReady, setMapsReady] = useState(false);
 
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
-    const map = L.map(containerRef.current, { scrollWheelZoom: true }).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap',
-      maxZoom: 19,
-    }).addTo(map);
-    layerRef.current = L.layerGroup().addTo(map);
-    mapRef.current = map;
+    const key = getGoogleMapsApiKey();
+    if (!key) {
+      setMapError('Set VITE_GOOGLE_MAPS_API_KEY in frontend/.env and restart npm run dev.');
+      return undefined;
+    }
+    let cancelled = false;
+    loadGoogleMaps(key)
+      .then((maps) => {
+        if (cancelled || !containerRef.current || mapRef.current) return;
+        const map = new maps.Map(containerRef.current, {
+          center: DEFAULT_CENTER,
+          zoom: DEFAULT_ZOOM,
+          mapTypeControl: true,
+          streetViewControl: false,
+          fullscreenControl: true,
+          zoomControl: true,
+          ...googleMapInteractionOptions,
+        });
+        mapRef.current = map;
+        setMapsReady(true);
+        setMapError('');
+      })
+      .catch((e) => {
+        if (!cancelled) setMapError(e.message || 'Google Maps could not load');
+      });
     return () => {
-      map.remove();
-      mapRef.current = null;
-      layerRef.current = null;
+      cancelled = true;
     };
   }, []);
 
   useEffect(() => {
     const map = mapRef.current;
-    const group = layerRef.current;
-    if (!map || !group) return;
+    const maps = window.google?.maps;
+    if (!map || !maps || !mapsReady) return;
 
-    group.clearLayers();
-    const latLngs = [];
+    clearGoogleOverlays(overlaysRef.current);
+
+    const blinkTargets = [];
+    const registerBlink = (overlay, highOpacity) => {
+      if (overlay?.setOptions) {
+        blinkTargets.push({ overlay, highOpacity, lowOpacity: BLINK_LOW });
+      }
+    };
+
+    const bounds = new maps.LatLngBounds();
+    let hasBounds = false;
+
+    const extendPath = (path) => {
+      path.forEach((pt) => {
+        bounds.extend(pt);
+        hasBounds = true;
+      });
+    };
 
     for (const line of plannedPolylines) {
-      const pts = line
-        .map((p) => [Number(p.lat), Number(p.lng)])
-        .filter(([la, ln]) => Number.isFinite(la) && Number.isFinite(ln));
-      if (pts.length > 1) {
-        L.polyline(pts, { color: '#6d28d9', weight: 4, opacity: 0.85, dashArray: '8 6' }).addTo(group);
-        pts.forEach((p) => latLngs.push(p));
+      const path = line
+        .map((p) => ({ lat: Number(p.lat), lng: Number(p.lng) }))
+        .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+      if (path.length > 1) {
+        const poly = new maps.Polyline(plannedPolylineOptions(path));
+        poly.setMap(map);
+        overlaysRef.current.push(poly);
+        registerBlink(poly, 0.9);
+        extendPath(path);
+      } else if (path.length === 1) {
+        const marker = new maps.Marker({
+          position: path[0],
+          map,
+          icon: {
+            path: maps.SymbolPath.CIRCLE,
+            scale: 6,
+            fillColor: '#a78bfa',
+            fillOpacity: 0.9,
+            strokeColor: '#6d28d9',
+            strokeWeight: 2,
+          },
+        });
+        overlaysRef.current.push(marker);
+        registerBlink(marker, 0.9);
+        extendPath(path);
       }
     }
 
     const actual = actualTrack
-      .map((p) => [Number(p.lat), Number(p.lng)])
-      .filter(([la, ln]) => Number.isFinite(la) && Number.isFinite(ln));
+      .map((p) => ({ lat: Number(p.lat), lng: Number(p.lng) }))
+      .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
 
     if (actual.length > 1) {
-      L.polyline(actual, { color: '#16a34a', weight: 3, opacity: 0.9 }).addTo(group);
-      actual.forEach((p) => latLngs.push(p));
+      const line = new maps.Polyline({
+        path: actual,
+        strokeColor: '#16a34a',
+        strokeOpacity: 0.9,
+        strokeWeight: 3,
+        geodesic: true,
+      });
+      line.setMap(map);
+      overlaysRef.current.push(line);
+      registerBlink(line, 0.9);
+      extendPath(actual);
     } else if (actual.length === 1) {
-      L.circleMarker(actual[0], { radius: 7, color: '#16a34a', fillOpacity: 0.9 }).addTo(group);
-      latLngs.push(actual[0]);
+      const marker = new maps.Marker({
+        position: actual[0],
+        map,
+        icon: {
+          path: maps.SymbolPath.CIRCLE,
+          scale: 7,
+          fillColor: '#16a34a',
+          fillOpacity: 0.9,
+          strokeColor: '#15803d',
+          strokeWeight: 2,
+        },
+      });
+      overlaysRef.current.push(marker);
+      registerBlink(marker, 0.9);
+      bounds.extend(actual[0]);
+      hasBounds = true;
     }
 
-    if (!latLngs.length) {
-      map.setView(DEFAULT_CENTER, DEFAULT_ZOOM);
-      return;
+    let blinkOn = true;
+    let blinkTimer = null;
+    if (blinkTargets.length) {
+      blinkTimer = setInterval(() => {
+        blinkOn = !blinkOn;
+        for (const { overlay, highOpacity, lowOpacity } of blinkTargets) {
+          const op = blinkOn ? highOpacity : lowOpacity;
+          if (overlay.getVisible?.() === false) continue;
+          overlay.setOptions({
+            strokeOpacity: op,
+            fillOpacity: op,
+          });
+        }
+      }, BLINK_MS);
     }
-    map.fitBounds(L.latLngBounds(latLngs), { padding: [32, 32], maxZoom: 16 });
-  }, [plannedPolylines, actualTrack]);
+
+    if (!hasBounds) {
+      map.setCenter(DEFAULT_CENTER);
+      map.setZoom(DEFAULT_ZOOM);
+      return () => {
+        if (blinkTimer) clearInterval(blinkTimer);
+      };
+    }
+
+    const clearFit = fitBoundsWithMaxZoom(map, bounds, { top: 32, right: 32, bottom: 32, left: 32 }, 16);
+    return () => {
+      if (blinkTimer) clearInterval(blinkTimer);
+      clearFit?.();
+    };
+  }, [plannedPolylines, actualTrack, mapsReady]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const t = setTimeout(() => {
+      window.google?.maps?.event?.trigger(map, 'resize');
+    }, 120);
+    return () => clearTimeout(t);
+  }, [height, plannedPolylines.length, actualTrack.length, mapsReady]);
 
   return (
-    <div className="sweep-pva-legend-wrap">
+    <div className="sweep-pva-legend-wrap sweep-pva-legend-wrap--blink">
+      {mapError ? (
+        <p className="sweep-pva-legend" style={{ color: '#b91c1c' }}>
+          {mapError}
+        </p>
+      ) : null}
       <div ref={containerRef} style={{ height, width: '100%' }} />
       <p className="sweep-pva-legend">
         <span className="sweep-pva-legend__planned" /> Planned route

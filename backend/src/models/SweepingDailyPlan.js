@@ -1,5 +1,4 @@
-const { ObjectId } = require('mongodb');
-const { getDatabase } = require('../mongodb');
+const { ObjectId, getDatabase } = require('../mongodb');
 
 const COLLECTION = 'sweeping_daily_plans';
 const MACHINE_COL = 'sweeping_machines';

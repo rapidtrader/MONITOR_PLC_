@@ -1,4 +1,4 @@
-import { apiUrl } from './client';
+import { apiUrl, apiAuthHeaders } from './client';
 import { parseSweepingJson } from './sweepingClient';
 
 export async function fetchSweepingMachines({ search, status, projectId, page, limit } = {}) {
@@ -9,14 +9,16 @@ export async function fetchSweepingMachines({ search, status, projectId, page, l
   if (page) q.set('page', String(page));
   if (limit) q.set('limit', String(limit));
   const suffix = q.toString() ? `?${q.toString()}` : '';
-  return parseSweepingJson(await fetch(apiUrl(`/api/sweeping/machines${suffix}`)), {
+  return parseSweepingJson(
+    await fetch(apiUrl(`/api/sweeping/machines${suffix}`), { headers: apiAuthHeaders() }),
+    {
     emptyList: true,
     emptyListDefaults: { page: page || 1, limit: limit || 10 },
   });
 }
 
 export async function fetchSweepingVehicleIds() {
-  const res = await fetch(apiUrl('/api/sweeping/machines/vehicle-ids'));
+  const res = await fetch(apiUrl('/api/sweeping/machines/vehicle-ids'), { headers: apiAuthHeaders() });
   const data = await parseSweepingJson(res, { emptyList: true, emptyListDefaults: { data: [] } });
   return Array.isArray(data.data) ? data.data : [];
 }

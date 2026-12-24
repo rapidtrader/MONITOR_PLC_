@@ -26,7 +26,26 @@ function sameCoordinates(lat1, lon1, lat2, lon2) {
   return a === c && b === d;
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 class GpsLocation {
+  static async insertWithRetry(fn, attempts = 4) {
+    let lastErr;
+    for (let i = 0; i < attempts; i += 1) {
+      try {
+        return await fn();
+      } catch (e) {
+        lastErr = e;
+        if (i < attempts - 1 && /deadlock/i.test(String(e.message || ''))) {
+          await sleep(40 * (i + 1));
+          continue;
+        }
+        throw e;
+      }
+    }
+    throw lastErr;
+  }
+
   static async ensureIndexes() {
     const col = getDatabase().collection(COLLECTION);
     const safe = async (fn) => {
@@ -134,7 +153,7 @@ class GpsLocation {
       created_at: now,
     };
 
-    const result = await db.collection(COLLECTION).insertOne(doc);
+    const result = await GpsLocation.insertWithRetry(() => db.collection(COLLECTION).insertOne(doc));
     if (spoolFile) removeSpool(spoolFile);
 
     const row = { ...doc, _id: result.insertedId };

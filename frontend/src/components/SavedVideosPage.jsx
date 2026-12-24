@@ -31,6 +31,9 @@ const fmtDuration = (sec) => {
   return r ? `${m}m ${r}s` : `${m}m`;
 };
 
+const videoSortTime = (v) =>
+  new Date(v?.created_at || v?.updated_at || 0).getTime();
+
 export default function SavedVideosPage() {
   const queryClient = useQueryClient();
   const [filterMachine, setFilterMachine] = useState('');
@@ -65,9 +68,11 @@ export default function SavedVideosPage() {
     return true;
   };
 
-  const videos = [...(data?.items || [])].filter(matchFilters).sort(
-    (a, b) => channelSortKey(a) - channelSortKey(b)
-  );
+  const videos = [...(data?.items || [])].filter(matchFilters).sort((a, b) => {
+    const byDate = videoSortTime(b) - videoSortTime(a);
+    if (byDate !== 0) return byDate;
+    return channelSortKey(a) - channelSortKey(b);
+  });
   const total =
     queryChannel || querySource ? videos.length : data?.total ?? videos.length;
 

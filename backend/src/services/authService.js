@@ -1,6 +1,8 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { modulesForAccount } = require('../constants/appModules');
+const { machinesForAccount } = require('../constants/machineAccess');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'hmi32-dev-secret-change-in-production';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
@@ -8,19 +10,34 @@ const SALT_ROUNDS = 10;
 
 const normalizeUsername = (username) => String(username || '').trim().toLowerCase();
 
-const createToken = (user) =>
-  jwt.sign(
-    { userId: String(user._id), username: user.username },
+const createToken = (user) => {
+  const role = user.role || 'superadmin';
+  return jwt.sign(
+    {
+      userId: String(user._id),
+      username: user.username,
+      role,
+      allowedModules: modulesForAccount(role, user.allowedModules),
+      allowedMachineIds: (() => {
+        const m = machinesForAccount(role, user.allowedMachineIds);
+        return m === null ? null : m;
+      })(),
+    },
     JWT_SECRET,
-    { expiresIn: JWT_EXPIRES_IN }
+    { expiresIn: JWT_EXPIRES_IN },
   );
+};
 
 const hasAnyUsers = async () => {
   const count = await User.countUsers();
   return count > 0;
 };
 
-const isSignupAllowed = async () => !(await hasAnyUsers());
+const isSignupAllowed = async () => {
+  const open = String(process.env.AUTH_ALLOW_SIGNUP || '').trim();
+  if (open === '1' || open.toLowerCase() === 'true') return true;
+  return !(await hasAnyUsers());
+};
 
 const registerUser = async (username, password) => {
   if (!(await isSignupAllowed())) {
@@ -44,14 +61,22 @@ const registerUser = async (username, password) => {
   if (existing) {
     throw new Error('Username already exists');
   }
+  if ((await User.countInTable('superadmin')) >= 1) {
+    throw new Error('Superadmin already exists');
+  }
 
   const passwordHash = await bcrypt.hash(plainPassword, SALT_ROUNDS);
-  const user = await User.create({ username: normalized, passwordHash });
+  const user = await User.create({ username: normalized, passwordHash }, 'superadmin');
 
   const token = createToken(user);
   return {
     token,
-    user: { id: String(user._id), username: user.username },
+    user: {
+      id: String(user._id),
+      username: user.username,
+      role: user.role || 'superadmin',
+      allowedModules: modulesForAccount(user.role, user.allowedModules),
+    },
   };
 };
 
@@ -67,6 +92,9 @@ const loginUser = async (username, password) => {
   if (!user) {
     throw new Error('Invalid username or password');
   }
+  if (user.is_active === false) {
+    throw new Error('Account is disabled');
+  }
 
   const valid = await bcrypt.compare(plainPassword, user.password_hash);
   if (!valid) {
@@ -78,7 +106,16 @@ const loginUser = async (username, password) => {
 
   return {
     token,
-    user: { id: String(user._id), username: user.username },
+    user: {
+      id: String(user._id),
+      username: user.username,
+      role: user.role || 'superadmin',
+      allowedModules: modulesForAccount(user.role, user.allowedModules),
+      allowedMachineIds: (() => {
+        const m = machinesForAccount(user.role, user.allowedMachineIds);
+        return m === null ? [] : m;
+      })(),
+    },
   };
 };
 
@@ -90,10 +127,35 @@ const verifyToken = (token) => {
   }
 };
 
+/** Fresh modules from DB (JWT may be stale after superadmin edits modules). */
+const getAuthProfile = async (payload) => {
+  if (!payload) return null;
+  const role = String(payload.role || 'user').trim() || 'user';
+  const userId = String(payload.userId || '').trim();
+  let storedModules;
+  let storedMachines;
+  if (userId) {
+    const user = await User.findById(userId, role);
+    if (user) {
+      storedModules = user.allowedModules;
+      storedMachines = user.allowedMachineIds;
+    }
+  }
+  const machines = machinesForAccount(role, storedMachines);
+  return {
+    id: userId,
+    username: payload.username,
+    role,
+    allowedModules: modulesForAccount(role, storedModules),
+    allowedMachineIds: machines === null ? [] : machines,
+  };
+};
+
 module.exports = {
   registerUser,
   loginUser,
   verifyToken,
+  getAuthProfile,
   hasAnyUsers,
   isSignupAllowed,
 };

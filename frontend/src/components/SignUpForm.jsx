@@ -37,7 +37,12 @@ const SignUpForm = ({ onSwitchToLogin }) => {
         setError('Account created but no token received');
         return;
       }
-      login(data.token, data.user?.username || formData.username);
+      login(
+        data.token,
+        data.user?.username || formData.username,
+        data.user?.role,
+        data.user?.allowedModules,
+      );
       queryClient.invalidateQueries({ queryKey: ['auth', 'signup-available'] });
       navigate(ROUTES.MONITOR, { replace: true });
     },

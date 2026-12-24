@@ -55,21 +55,22 @@ const SweepingPlanVsActualPage = () => {
         projectId: loaded.projectId,
         planDate: loaded.planDate,
         machineId: loaded.machineId,
+        refresh: loaded.refresh,
       }),
     enabled: Boolean(loaded),
   });
 
   const report = reportQuery.data;
 
-  const loadReport = () => {
+  const loadReport = (forceRefresh = false) => {
     if (!projectId || !planDate) return;
-    setLoaded({ projectId, planDate, machineId });
+    setLoaded({ projectId, planDate, machineId, refresh: forceRefresh });
   };
 
   return (
     <PageLayout
       title="Planned vs Actual"
-      subtitle="Compare daily sweeping plan against actual GPS route from gps_locations"
+      subtitle="Planned + actual saved per project/date in MySQL (sweeping_plan_vs_actual)"
       loading={projectsQuery.isLoading && !projects.length}
       error={reportQuery.error}
     >
@@ -131,9 +132,18 @@ const SweepingPlanVsActualPage = () => {
               type="button"
               className="hmi32-btn sweep-btn--violet sweep-pva__load"
               disabled={!projectId || !planDate || reportQuery.isFetching}
-              onClick={loadReport}
+              onClick={() => loadReport(false)}
             >
-              📊 Load Report
+              Load saved
+            </button>
+            <button
+              type="button"
+              className="hmi32-btn hmi32-btn--secondary sweep-pva__load"
+              disabled={!projectId || !planDate || reportQuery.isFetching}
+              onClick={() => loadReport(true)}
+              title="Recompute from daily plan + GPS and update database"
+            >
+              Refresh from GPS
             </button>
           </div>
         </div>
@@ -148,6 +158,16 @@ const SweepingPlanVsActualPage = () => {
           <div className="sweep-daily-plan__empty">{report?.message || 'No plan found.'}</div>
         ) : (
           <>
+            {report.savedAt ? (
+              <p className="sweep-pva-saved-meta">
+                Saved in database ·{' '}
+                {new Date(report.savedAt).toLocaleString('en-IN', {
+                  dateStyle: 'medium',
+                  timeStyle: 'short',
+                })}
+                {report.dataSource ? ` · ${report.dataSource}` : ''}
+              </p>
+            ) : null}
             <div className="sweep-plan-stats sweep-pva-stats">
               <StatCard label="Planned KM" value={`${report.summary.plannedKm} KM`} tone="blue" />
               <StatCard label="Actual KM" value={`${report.summary.actualKm} KM`} tone="ok" />

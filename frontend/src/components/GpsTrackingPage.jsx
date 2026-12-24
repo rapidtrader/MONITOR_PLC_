@@ -72,7 +72,7 @@ export default function GpsTrackingPage() {
   return (
     <PageLayout
       title="GPS Tracking"
-      subtitle="Pi → server spool → MongoDB · live Socket.IO · history table"
+      subtitle="Pi → server spool → MySQL · live Socket.IO · history table"
       actions={
         <button type="button" className="hmi32-btn hmi32-btn--primary" onClick={refresh}>
           Refresh
@@ -104,10 +104,15 @@ export default function GpsTrackingPage() {
           Track map ({mapPoints.length} point{mapPoints.length === 1 ? '' : 's'} on map)
         </div>
         {mapPoints.length ? (
-          <GpsTrackMap points={mapPoints} latestId={latestMapId} height={400} />
+          <GpsTrackMap
+            points={mapPoints}
+            latestId={latestMapId}
+            refitKey={activeDevice || 'all'}
+            height={400}
+          />
         ) : (
           <p className="hmi32-muted" style={{ padding: '1.25rem' }}>
-            Map dikhega jab GPS points database mein aayenge. Pi par GPS on rakho aur backend deploy karo.
+            The map will appear once GPS points are stored in the database. Keep GPS enabled on the Pi and point it at your deployed backend.
           </p>
         )}
       </div>

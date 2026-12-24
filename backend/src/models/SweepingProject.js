@@ -1,5 +1,4 @@
-const { ObjectId } = require('mongodb');
-const { getDatabase } = require('../mongodb');
+const { ObjectId, getDatabase } = require('../mongodb');
 
 const COLLECTION = 'sweeping_projects';
 const STATUSES = ['Active', 'Inactive', 'Completed'];

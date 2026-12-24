@@ -1,5 +1,4 @@
-const { ObjectId } = require('mongodb');
-const { getDatabase } = require('../mongodb');
+const { ObjectId, getDatabase } = require('../mongodb');
 
 const COLLECTION = 'sweeping_machines';
 const STATUSES = ['Active', 'Inactive'];
@@ -49,9 +48,12 @@ class SweepingMachine {
     };
   }
 
-  static async list({ search, status, projectId, page = 1, limit = 20 } = {}) {
+  static async list({ search, status, projectId, page = 1, limit = 20, machineIdIn } = {}) {
     const col = getDatabase().collection(COLLECTION);
     const filter = {};
+    if (Array.isArray(machineIdIn)) {
+      filter.machineId = { $in: machineIdIn.length ? machineIdIn : ['__no_machines_assigned__'] };
+    }
     const q = String(search || '').trim();
     if (q) {
       const rx = new RegExp(escapeRegex(q), 'i');

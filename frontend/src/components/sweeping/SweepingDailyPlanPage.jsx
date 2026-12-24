@@ -13,6 +13,12 @@ const planKey = (projectId, date) => ['sweeping', 'daily-plan', projectId, date]
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
+const fmtKm = (n) => {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return '0.000 KM';
+  return `${v.toFixed(3)} KM`;
+};
+
 const fmtPlanTitleDate = (iso) => {
   if (!iso) return '';
   try {
@@ -33,19 +39,21 @@ const StatCard = ({ label, value, tone }) => (
 const MachinePlanCard = ({ machine, onCancelMachine }) => {
   const cap = Number(machine.capacityKm) || 0;
   const assigned = Number(machine.assignedKm) || 0;
+  const remaining = Number(machine.remainingKm) || 0;
   const pct = cap > 0 ? Math.min(100, (assigned / cap) * 100) : 0;
   const barTone = machine.withinCapacity ? 'ok' : 'warn';
+  const titleName = machine.machineName || machine.machineId;
+  const vehicle = String(machine.vehicleNumber || '').trim();
 
   return (
     <div className="sweep-machine-plan">
       <div className="sweep-machine-plan__head">
-        <div>
-          <strong>
-            {machine.machineId} — {machine.machineName}
-          </strong>
-          {machine.vehicleNumber ? <span className="sweep-machine-plan__plate"> ({machine.vehicleNumber})</span> : null}
-        </div>
+        <strong className="sweep-machine-plan__title">
+          {titleName}
+          {machine.machineId && machine.machineId !== titleName ? ` — ${machine.machineId}` : ''}
+        </strong>
         <div className="sweep-machine-plan__head-actions">
+          {vehicle ? <span className="sweep-machine-plan__vehicle">{vehicle}</span> : null}
           <span className="sweep-badge sweep-badge--active">Planned</span>
           <button type="button" className="hmi32-btn hmi32-btn--ghost sweep-machine-plan__edit" disabled title="Coming soon">
             Edit
@@ -54,19 +62,21 @@ const MachinePlanCard = ({ machine, onCancelMachine }) => {
       </div>
 
       <div className="sweep-machine-plan__capacity">
-        <div className="sweep-machine-plan__capacity-labels">
-          <span>Capacity {cap} KM</span>
-          <span>
-            Assigned <strong>{assigned}</strong> KM
+        <div className="sweep-machine-plan__capacity-row">
+          <div className="sweep-machine-plan__capacity-labels">
+            <span>Capacity {cap} KM</span>
+            <span>
+              Assigned <strong>{assigned.toFixed(3)}</strong> KM
+            </span>
+            <span>Remaining {remaining.toFixed(3)} KM</span>
+          </div>
+          <span className={`sweep-capacity-pill sweep-capacity-pill--${barTone}`}>
+            {machine.withinCapacity ? '✓ Within Capacity' : '⚠ Over Capacity'}
           </span>
-          <span>Remaining {machine.remainingKm} KM</span>
         </div>
         <div className="sweep-capacity-bar">
           <div className={`sweep-capacity-bar__fill sweep-capacity-bar__fill--${barTone}`} style={{ width: `${pct}%` }} />
         </div>
-        <span className={`sweep-capacity-pill sweep-capacity-pill--${barTone}`}>
-          {machine.withinCapacity ? '✓ Within Capacity' : '⚠ Over Capacity'}
-        </span>
       </div>
 
       <div className="hmi32-table-scroll">
@@ -90,7 +100,7 @@ const MachinePlanCard = ({ machine, onCancelMachine }) => {
                 <td>
                   {r.areaName} / {r.colonyName}
                 </td>
-                <td className="hmi32-table__mid">{r.plannedKm} KM</td>
+                <td className="hmi32-table__mid">{fmtKm(r.plannedKm)}</td>
               </tr>
             ))}
           </tbody>
@@ -172,14 +182,13 @@ const SweepingDailyPlanPage = () => {
 
   return (
     <PageLayout
-      title="Daily Sweeping Plan"
-      subtitle="Auto-generate machine-wise road assignment for a selected project and date"
+      title="Daily Plan"
+      subtitle="Generate machine-wise road assignments for a project and date"
       loading={projectsQuery.isLoading && !projects.length}
       error={planQuery.error}
     >
       <div className="sweep-daily-plan">
         <div className="hmi32-card sweep-daily-plan__generate">
-          <div className="sweep-machine-form__card-head">Generate Plan</div>
           <div className="sweep-daily-plan__generate-body">
             <label className="sweep-field sweep-daily-plan__field">
               <span>Project</span>
@@ -234,21 +243,15 @@ const SweepingDailyPlanPage = () => {
               'No plan data.'
             )}
           </div>
-        ) : !machines.length ? (
-          <div className="sweep-daily-plan__empty">
-            Plan saved for <strong>{fmtPlanTitleDate(planDate)}</strong> but no roads were assigned — add active machines &
-            roads (Daily frequency) for this project, then generate again.
-            {stats.unassignedRoads > 0 ? (
-              <p style={{ marginTop: '0.5rem' }}>
-                Unassigned roads: <strong>{stats.unassignedRoads}</strong>
-              </p>
-            ) : null}
-          </div>
         ) : (
           <>
             <div className="sweep-plan-stats">
               <StatCard label="Scheduled Roads" value={stats.scheduledRoads ?? 0} />
-              <StatCard label="Total Planned KM" value={`${stats.totalPlannedKm ?? 0} KM`} tone="blue" />
+              <StatCard
+                label="Total Planned KM"
+                value={fmtKm(stats.totalPlannedKm ?? 0)}
+                tone="blue"
+              />
               <StatCard label="Machines Used" value={stats.machinesUsed ?? 0} />
               <StatCard
                 label="Capacity Warnings"
@@ -262,15 +265,25 @@ const SweepingDailyPlanPage = () => {
               />
             </div>
 
-            <h3 className="sweep-plan-section-title">
-              Plans for {fmtPlanTitleDate(planDate)} ({machines.length} machine{machines.length === 1 ? '' : 's'})
-            </h3>
+            {!machines.length ? (
+              <div className="sweep-daily-plan__empty">
+                Plan saved for <strong>{fmtPlanTitleDate(planDate)}</strong> but no roads were assigned — add active
+                machines & roads (Daily frequency) for this project, then generate again.
+              </div>
+            ) : (
+              <>
+                <h3 className="sweep-plan-section-title">
+                  Plans for {fmtPlanTitleDate(planDate)} ({machines.length} machine
+                  {machines.length === 1 ? '' : 's'})
+                </h3>
 
-            <div className="sweep-machine-plan-list">
-              {machines.map((m) => (
-                <MachinePlanCard key={m.machineId} machine={m} onCancelMachine={handleCancelMachine} />
-              ))}
-            </div>
+                <div className="sweep-machine-plan-list">
+                  {machines.map((m) => (
+                    <MachinePlanCard key={m.machineId} machine={m} onCancelMachine={handleCancelMachine} />
+                  ))}
+                </div>
+              </>
+            )}
           </>
         )}
       </div>

@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import { useAuth } from '../contexts/AuthContext';
 import { apiUrl } from '../api/client';
+import { authFetch, authHttpError } from '../api/authFetch';
 import { ROUTES, isAppPath, defaultAuthedPath } from '../routes/paths';
 
 const REMEMBER_KEY = 'hmi32_remember_login';
@@ -99,16 +100,29 @@ const LoginForm = ({ allowSignup = false, onSwitchToSignUp }) => {
     }
   }, []);
 
+  useEffect(() => {
+    const notice = location.state?.notice;
+    if (notice) {
+      setError(notice);
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [location, navigate]);
+
   const loginMutation = useMutation({
     mutationFn: async (credentials) => {
-      const response = await fetch(apiUrl('/api/login'), {
+      const username = String(credentials.username || '').trim();
+      const password = String(credentials.password || '');
+      if (!username || !password) {
+        throw new Error('Enter email and password');
+      }
+      const response = await authFetch(apiUrl('/api/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(credentials),
+        body: JSON.stringify({ username, password }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.success === false) {
-        throw new Error(data.message || 'Login failed');
+        throw new Error(authHttpError(response, data) || 'Login failed');
       }
       return data;
     },
@@ -122,7 +136,13 @@ const LoginForm = ({ allowSignup = false, onSwitchToSignUp }) => {
       } else {
         clearRememberedLogin();
       }
-      login(data.token, data.user?.username || formData.username);
+      login(
+        data.token,
+        data.user?.username || formData.username,
+        data.user?.role,
+        data.user?.allowedModules,
+        data.user?.allowedMachineIds,
+      );
       const from = location.state?.from?.pathname;
       const redirectTo = isAppPath(from) ? from : defaultAuthedPath();
       navigate(redirectTo, { replace: true });

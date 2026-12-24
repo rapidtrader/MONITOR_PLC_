@@ -22,6 +22,8 @@ import {
   SweepingMachineTrackingPage,
   SweepingPlanVsActualPage,
 } from './components/sweeping/SweepingMgmtPages';
+import SuperadminAccountsPage from './components/accounts/SuperadminAccountsPage';
+import UserAccountsPage from './components/accounts/UserAccountsPage';
 import {
   AUTH_ROUTES,
   APP_ROUTES,
@@ -88,6 +90,12 @@ const App = () => {
         <Route path={APP_ROUTES.SWEEPING_DAILY_PLAN} element={<SweepingDailyPlanPage />} />
         <Route path={APP_ROUTES.SWEEPING_MACHINE_TRACKING} element={<SweepingMachineTrackingPage />} />
         <Route path={APP_ROUTES.SWEEPING_PLAN_VS_ACTUAL} element={<SweepingPlanVsActualPage />} />
+        <Route path={APP_ROUTES.SUPERADMIN} element={<SuperadminAccountsPage />} />
+        <Route
+          path={APP_ROUTES.ADMIN}
+          element={<Navigate to={APP_ROUTES.SUPERADMIN} replace />}
+        />
+        <Route path={APP_ROUTES.USERS} element={<UserAccountsPage />} />
       </Route>
 
       {LEGACY_REDIRECTS.map(({ from, to }) => (

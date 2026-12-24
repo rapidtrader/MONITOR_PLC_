@@ -2,8 +2,11 @@ const express = require('express');
 const multer = require('multer');
 const CameraVideo = require('../models/CameraVideo');
 const { emitCameraVideoUpdate, emitCameraVideoSerialized, emitCameraVideoDeleted } = require('../realtime');
+const { scopedApiAuth } = require('../middleware/scopedApiAuth');
+const { resolveMachineFilter, assertMachineAllowed, filterByMachineScope } = require('../constants/machineAccess');
 
 const router = express.Router();
+router.use(scopedApiAuth);
 
 const streamMetaCache = new Map();
 const STREAM_META_TTL_MS = 120_000;
@@ -137,12 +140,29 @@ router.post('/compact', async (req, res) => {
 
 router.get('/', async (req, res) => {
   try {
-    const machineId = String(req.query.machineId || '').trim() || undefined;
+    const requested = String(req.query.machineId || '').trim() || undefined;
+    let machineId = requested;
+    if (req.auth) {
+      const scope = resolveMachineFilter(req.auth, requested);
+      if (scope.machineId && typeof scope.machineId === 'string') machineId = scope.machineId;
+      else if (scope.machineId?.$in) {
+        const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 50;
+        const lists = await Promise.all(
+          scope.machineId.$in.map((mid) => CameraVideo.findForDisplay({ machineId: mid, limit })),
+        );
+        const rows = filterByMachineScope(req.auth, lists.flat());
+        return res.json({
+          success: true,
+          data: rows.map((r) => CameraVideo.serialize(r)),
+        });
+      }
+    }
     const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 50;
     const rows = await CameraVideo.findForDisplay({ machineId, limit });
+    const scoped = req.auth ? filterByMachineScope(req.auth, rows) : rows;
     return res.json({
       success: true,
-      data: rows.map((r) => CameraVideo.serialize(r)),
+      data: scoped.map((r) => CameraVideo.serialize(r)),
     });
   } catch (error) {
     console.error('GET /api/camera-videos:', error.message);

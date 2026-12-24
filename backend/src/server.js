@@ -10,11 +10,16 @@ const { testConnection, initializeDatabase } = require('./mongodb');
 const Hmi32Latest = require('./models/Hmi32Latest');
 const SuctionSession = require('./models/SuctionSession');
 const RuntimeData = require('./models/RuntimeData');
-const { registerUser, loginUser, verifyToken, isSignupAllowed } = require('./services/authService');
+const {
+  registerUser,
+  loginUser,
+  verifyToken,
+  isSignupAllowed,
+  getAuthProfile,
+} = require('./services/authService');
 const cameraVideosRouter = require('./routes/cameraVideos');
 const savedVideosRouter = require('./routes/savedVideos');
 const gpsRouter = require('./routes/gps');
-const piDataRouter = require('./routes/piData');
 const sweepingProjectsRouter = require('./routes/sweepingProjects');
 const SweepingProject = require('./models/SweepingProject');
 const sweepingMachinesRouter = require('./routes/sweepingMachines');
@@ -25,11 +30,17 @@ const sweepingDailyPlansRouter = require('./routes/sweepingDailyPlans');
 const SweepingDailyPlan = require('./models/SweepingDailyPlan');
 const sweepingMachineTrackingRouter = require('./routes/sweepingMachineTracking');
 const sweepingPlanVsActualRouter = require('./routes/sweepingPlanVsActual');
+const accessSuperadminRouter = require('./routes/accessSuperadmin');
+const accessAdminsRouter = require('./routes/accessAdmins');
+const accessUsersRouter = require('./routes/accessUsers');
+const SweepingPlanVsActual = require('./models/SweepingPlanVsActual');
 const liveMapRouter = require('./routes/liveMap');
 const sweeperMonitoringRouter = require('./routes/sweeperMonitoring');
 const vehicleHistoryRouter = require('./routes/vehicleHistory');
+const { optionalAuth } = require('./middleware/requireAuth');
+const { enrichAuthModules } = require('./middleware/enrichAuthModules');
+const { resolveMachineFilter, filterByMachineScope, assertMachineAllowed } = require('./constants/machineAccess');
 const GpsLocation = require('./models/GpsLocation');
-const PiData = require('./models/PiData');
 const CameraVideo = require('./models/CameraVideo');
 const SavedVideo = require('./models/SavedVideo');
 const { verifyFfmpegAtStartup } = require('./utils/videoConcat');
@@ -53,7 +64,7 @@ const corsOrigins = [
 app.use(cors({ origin: corsOrigins, credentials: true }));
 app.use(express.json({ limit: '2mb' }));
 
-/** TCP accepts immediately; API returns 503 until Mongo is up (avoids nginx 502 during boot). */
+/** TCP accepts immediately; API returns 503 until MySQL is up (avoids nginx 502 during boot). */
 let apiReady = false;
 /** Set when testConnection/initializeDatabase fails — surfaced on /api/health for production debug. */
 let startupError = null;
@@ -72,13 +83,15 @@ app.use((req, res, next) => {
 app.use('/api/camera-videos', cameraVideosRouter);
 app.use('/api/saved-videos', savedVideosRouter);
 app.use('/api/gps', gpsRouter);
-app.use('/api/pi-data', piDataRouter);
 app.use('/api/sweeping/projects', sweepingProjectsRouter);
 app.use('/api/sweeping/machines', sweepingMachinesRouter);
 app.use('/api/sweeping/roads', sweepingRoadsRouter);
 app.use('/api/sweeping/daily-plans', sweepingDailyPlansRouter);
 app.use('/api/sweeping/machine-tracking', sweepingMachineTrackingRouter);
 app.use('/api/sweeping/plan-vs-actual', sweepingPlanVsActualRouter);
+app.use('/api/sweeping/superadmin', accessSuperadminRouter);
+app.use('/api/sweeping/admin', accessAdminsRouter);
+app.use('/api/sweeping/users', accessUsersRouter);
 app.use('/api/live-map', liveMapRouter);
 app.use('/api/sweeper-monitoring', sweeperMonitoringRouter);
 app.use('/api/vehicle-history', vehicleHistoryRouter);
@@ -154,11 +167,12 @@ const insertHmi32History = async (db, record) => {
     distance: record.distance || {},
     runtime: record.runtime || {},
     plc: record.plc || {},
+    gps: record.gps || {},
     updated_at: record.updated_at ? new Date(record.updated_at) : now,
     created_at: now,
     source: record.source || 'socket',
   };
-  const result = await db.collection('hmi32_history').insertOne(doc);
+  const result = await db.collection('machine_logs').insertOne(doc);
   return { doc, id: result.insertedId };
 };
 
@@ -214,7 +228,7 @@ const handleMachineEvent = async (event, payload) => {
         plc: payload.plc || {},
         source: 'socket',
       }).catch((err) => {
-        console.error('hmi32_history insert (socket):', err.message);
+        console.error('machine_logs insert (socket):', err.message);
       });
     }
 
@@ -252,12 +266,12 @@ const handleMachineEvent = async (event, payload) => {
 
   if (event === 'machine:suction:stop') {
     const db = require('./mongodb').getDatabase();
-    const openSession = await db.collection('productionrunlogs').findOne(
+    const openSession = await db.collection('suction_log').findOne(
       { machine_id: machineId, stop_time: null },
       { sort: { created_at: -1 } }
     );
     if (openSession) {
-      await db.collection('productionrunlogs').updateOne(
+      await db.collection('suction_log').updateOne(
         { _id: openSession._id },
         {
           $set: {
@@ -354,7 +368,19 @@ app.post('/api/login', async (req, res) => {
       user: result.user,
     });
   } catch (error) {
-    const status = error.message === 'Invalid username or password' ? 401 : 400;
+    const known = [
+      'Invalid username or password',
+      'Username and password are required',
+      'Username is required',
+      'Username must be at least 3 characters',
+      'Password must be at least 6 characters',
+    ];
+    let status = 400;
+    if (error.message === 'Invalid username or password') status = 401;
+    else if (!known.includes(error.message)) {
+      console.error('POST /api/login error:', error.message);
+      status = 500;
+    }
     return res.status(status).json({
       success: false,
       message: error.message,
@@ -362,7 +388,7 @@ app.post('/api/login', async (req, res) => {
   }
 });
 
-app.get('/api/auth/me', (req, res) => {
+app.get('/api/auth/me', async (req, res) => {
   const authHeader = req.headers.authorization || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
   if (!token) {
@@ -372,20 +398,25 @@ app.get('/api/auth/me', (req, res) => {
   if (!payload) {
     return res.status(401).json({ success: false, message: 'Invalid or expired token' });
   }
-  return res.json({
-    success: true,
-    user: { id: payload.userId, username: payload.username },
-  });
+  try {
+    const user = await getAuthProfile(payload);
+    return res.json({ success: true, user });
+  } catch (error) {
+    console.error('GET /api/auth/me:', error.message);
+    return res.status(500).json({ success: false, message: error.message });
+  }
 });
 
-app.get('/api/hmi32/latest', async (req, res) => {
+app.get('/api/hmi32/latest', optionalAuth, enrichAuthModules, async (req, res) => {
   try {
-    const machineId = String(req.query.machineId || '').trim();
-    if (machineId) {
-      const row = await Hmi32Latest.findByMachineId(machineId);
+    const requested = String(req.query.machineId || '').trim();
+    if (requested) {
+      if (req.auth) assertMachineAllowed(req.auth, requested);
+      const row = await Hmi32Latest.findByMachineId(requested);
       return res.json({ success: true, data: normalizeLatestRow(row) });
     }
-    const rows = await Hmi32Latest.findAll();
+    let rows = await Hmi32Latest.findAll();
+    if (req.auth) rows = filterByMachineScope(req.auth, rows);
     return res.json({ success: true, data: rows.map(normalizeLatestRow) });
   } catch (error) {
     console.error('Error fetching Monitor PLC latest:', error.message);
@@ -397,15 +428,20 @@ app.get('/api/hmi32/latest', async (req, res) => {
   }
 });
 
-app.get('/api/hmi32/history', async (req, res) => {
+app.get('/api/hmi32/history', optionalAuth, enrichAuthModules, async (req, res) => {
   try {
     const db = require('./mongodb').getDatabase();
-    const machineId = String(req.query.machineId || '').trim() || undefined;
+    const requested = String(req.query.machineId || '').trim() || undefined;
+  let filter = {};
+  if (req.auth) {
+    filter = resolveMachineFilter(req.auth, requested);
+  } else if (requested) {
+    filter = { machineId: requested };
+  }
     const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 100;
     const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const filter = machineId ? { machineId } : {};
 
-    const docs = await db.collection('hmi32_history')
+    const docs = await db.collection('machine_logs')
       .find({
         ...filter,
         updated_at: { $gte: twentyFourHoursAgo },
@@ -428,7 +464,7 @@ app.get('/api/hmi32/history', async (req, res) => {
 app.post('/api/hmi32/history', async (req, res) => {
   try {
     const db = require('./mongodb').getDatabase();
-    const { machineId, state, adc, distance, runtime, plc, updated_at } = req.body;
+    const { machineId, state, adc, distance, runtime, plc, gps, updated_at } = req.body;
 
     if (!machineId) {
       return res.status(400).json({ success: false, message: 'machineId is required' });
@@ -441,6 +477,7 @@ app.post('/api/hmi32/history', async (req, res) => {
       distance: distance || {},
       runtime: runtime || {},
       plc: plc || {},
+      gps: gps || {},
       updated_at,
       source: 'hmi32_app',
     });
@@ -451,6 +488,7 @@ app.post('/api/hmi32/history', async (req, res) => {
       distance,
       runtime,
       plc: plc || {},
+      ...(gps ? { gps } : {}),
       source: 'hmi32_app',
       lastEvent: 'machine:state',
     });
@@ -471,13 +509,19 @@ app.post('/api/hmi32/history', async (req, res) => {
   }
 });
 
-app.get('/api/hmi32/machine-info', async (req, res) => {
+app.get('/api/hmi32/machine-info', optionalAuth, enrichAuthModules, async (req, res) => {
   try {
     const db = require('./mongodb').getDatabase();
-    const machineId = String(req.query.machineId || '').trim() || undefined;
-    const filter = machineId ? { machineId } : {};
+    const requested = String(req.query.machineId || '').trim() || undefined;
+    let filter = {};
+    if (req.auth) {
+      filter = resolveMachineFilter(req.auth, requested);
+    } else if (requested) {
+      filter = { machineId: requested };
+    }
     const docs = await db.collection('machineinfos').find(filter).sort({ updated_at: -1 }).toArray();
-    return res.json({ success: true, data: docs });
+    const scoped = req.auth ? filterByMachineScope(req.auth, docs) : docs;
+    return res.json({ success: true, data: scoped });
   } catch (error) {
     console.error('machine-info error:', error.message);
     return res.status(500).json({
@@ -608,7 +652,7 @@ app.post('/api/production-run-log', async (req, res) => {
     }
 
     const db = require('./mongodb').getDatabase();
-    await db.collection('productionrunlogs').insertOne({
+    await db.collection('suction_log').insertOne({
       machine_id: String(machine_id),
       date: String(date),
       start_time: String(start_time),
@@ -630,13 +674,27 @@ app.post('/api/production-run-log', async (req, res) => {
   }
 });
 
-app.get('/api/hmi32/reports/sessions', async (req, res) => {
+app.get('/api/hmi32/reports/sessions', optionalAuth, enrichAuthModules, async (req, res) => {
   try {
-    const machineId = String(req.query.machineId || '').trim() || undefined;
+    const requested = String(req.query.machineId || '').trim() || undefined;
     const date = String(req.query.date || '').trim() || undefined;
     const limitRaw = req.query.limit ? parseInt(String(req.query.limit), 10) : undefined;
     const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : undefined;
-    const sessions = await SuctionSession.findAll({ machineId, date, limit });
+    const queryOpts = { date, limit };
+    if (req.auth) {
+      const scope = resolveMachineFilter(req.auth, requested);
+      if (scope.machineId && typeof scope.machineId === 'string') {
+        queryOpts.machineId = scope.machineId;
+      } else if (scope.machineId?.$in) {
+        queryOpts.machineIdIn = scope.machineId.$in;
+      }
+    } else if (requested) {
+      queryOpts.machineId = requested;
+    }
+    let sessions = await SuctionSession.findAll(queryOpts);
+    if (req.auth) {
+      sessions = filterByMachineScope(req.auth, sessions, (s) => s.machine_id);
+    }
     return res.json({ success: true, data: sessions });
   } catch (error) {
     console.error('Error reading suction sessions:', error.message);
@@ -648,19 +706,24 @@ app.get('/api/hmi32/reports/sessions', async (req, res) => {
   }
 });
 
-app.get('/api/hmi32/reports/runtime', async (req, res) => {
+app.get('/api/hmi32/reports/runtime', optionalAuth, enrichAuthModules, async (req, res) => {
   try {
-    const machineId = String(req.query.machineId || '').trim() || undefined;
+    const requested = String(req.query.machineId || '').trim() || undefined;
     let rows;
-    if (machineId) {
-      const row = await RuntimeData.findByMachineId(machineId);
+    if (requested) {
+      if (req.auth) assertMachineAllowed(req.auth, requested);
+      const row = await RuntimeData.findByMachineId(requested);
       rows = row ? [row] : [];
     } else {
       rows = await RuntimeData.findAll();
+      if (req.auth) rows = filterByMachineScope(req.auth, rows);
     }
 
     if (rows.length === 0) {
-      return res.json({ success: true, data: { suction_total_seconds: 0, daily_seconds: {} } });
+      return res.json({
+        success: true,
+        data: { suction_total_seconds: 0, daily_seconds: {}, machines: [] },
+      });
     }
 
     let totalSec = 0;
@@ -722,7 +785,7 @@ installSpaFallback();
 
 const startServer = async () => {
   httpServer.listen(PORT, HOST, () => {
-    const dbName = process.env.MONGODB_DB_NAME || 'gpsDB';
+    const dbName = process.env.DB_NAME || 'plc_data';
     const os = require('os');
     const lanIps = Object.values(os.networkInterfaces())
       .flat()
@@ -750,11 +813,13 @@ const startServer = async () => {
       await CameraVideo.ensureIndexes().catch((e) => console.warn('CameraVideo index warn:', e.message));
       await SavedVideo.ensureIndexes().catch((e) => console.warn('SavedVideo index warn:', e.message));
       await GpsLocation.ensureIndexes().catch((e) => console.warn('GpsLocation index warn:', e.message));
-      await PiData.ensureIndexes().catch((e) => console.warn('PiData index warn:', e.message));
       await SweepingProject.ensureIndexes().catch((e) => console.warn('SweepingProject index warn:', e.message));
       await SweepingMachine.ensureIndexes().catch((e) => console.warn('SweepingMachine index warn:', e.message));
       await SweepingRoad.ensureIndexes().catch((e) => console.warn('SweepingRoad index warn:', e.message));
       await SweepingDailyPlan.ensureIndexes().catch((e) => console.warn('SweepingDailyPlan index warn:', e.message));
+      await SweepingPlanVsActual.ensureIndexes().catch((e) =>
+        console.warn('SweepingPlanVsActual index warn:', e.message),
+      );
       await GpsLocation.replaySpoolQueue().catch((e) => console.warn('Gps spool replay:', e.message));
       await verifyFfmpegAtStartup().catch(() => {});
       console.log('[api] Background index warm-up finished');

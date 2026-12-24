@@ -1,5 +1,4 @@
-const { ObjectId } = require('mongodb');
-const { getDatabase } = require('../mongodb');
+const { ObjectId, getDatabase } = require('../mongodb');
 const { normalizeGpsPoints, pathLengthKm } = require('../utils/geo');
 
 const COLLECTION = 'sweeping_roads';

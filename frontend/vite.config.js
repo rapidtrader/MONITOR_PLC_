@@ -1,10 +1,14 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { resolveDevProxyTarget } from './devProxyTarget.js';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
-  const proxyTarget = env.VITE_DEV_PROXY_TARGET || 'http://127.0.0.1:4002';
+  const proxyTarget = resolveDevProxyTarget(env);
+  if (mode === 'development') {
+    console.log(`[vite] API proxy target → ${proxyTarget}`);
+  }
 
   return {
     server: {
@@ -28,6 +32,20 @@ export default defineConfig(({ mode }) => {
           target: proxyTarget,
           changeOrigin: true,
           secure: proxyTarget.startsWith('https'),
+          configure: (proxy) => {
+            proxy.on('error', (err, _req, res) => {
+              console.warn('[vite] /api proxy:', err.message, `(target ${proxyTarget})`);
+              if (res && !res.headersSent) {
+                res.writeHead(503, { 'Content-Type': 'application/json' });
+                res.end(
+                  JSON.stringify({
+                    success: false,
+                    message: `Backend unreachable at ${proxyTarget}. Run backend npm run dev (port 4002).`,
+                  })
+                );
+              }
+            });
+          },
         },
         '/socket.io': {
           target: proxyTarget,

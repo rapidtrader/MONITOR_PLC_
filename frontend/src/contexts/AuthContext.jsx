@@ -6,6 +6,8 @@ import {
   clearStoredAuth,
   isAuthTokenExpired,
   hasUsableStoredSession,
+  getRoleFromToken,
+  getAllowedModulesFromToken,
 } from '../utils/authToken';
 
 const AuthContext = createContext();
@@ -33,12 +35,48 @@ export const AuthProvider = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(session.isAuthenticated);
   const [token, setToken] = useState(session.token);
   const [username, setUsername] = useState(session.username);
+  const [role, setRole] = useState(() => getRoleFromToken(session.token));
+  const [allowedModules, setAllowedModules] = useState(() => getAllowedModulesFromToken(session.token));
+  const [allowedMachineIds, setAllowedMachineIds] = useState([]);
   const [loading] = useState(false);
+
+  const applyProfile = useCallback((profile, storedToken) => {
+    if (!profile) return;
+    const name = profile.username || '';
+    const r = profile.role || getRoleFromToken(storedToken);
+    const mods = Array.isArray(profile.allowedModules)
+      ? profile.allowedModules
+      : getAllowedModulesFromToken(storedToken);
+    setUsername(name);
+    setRole(r);
+    setAllowedModules(mods);
+    setAllowedMachineIds(Array.isArray(profile.allowedMachineIds) ? profile.allowedMachineIds : []);
+    if (storedToken) writeStoredAuth(storedToken, name);
+  }, []);
+
+  const refreshProfile = useCallback(async () => {
+    const { token: storedToken } = readStoredAuth();
+    if (!storedToken || isAuthTokenExpired(storedToken)) return;
+    try {
+      const response = await fetch(apiUrl('/api/auth/me'), {
+        headers: { Authorization: `Bearer ${storedToken}` },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && data.success && data.user) {
+        applyProfile(data.user, storedToken);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [applyProfile]);
 
   const logout = useCallback(() => {
     clearStoredAuth();
     setToken('');
     setUsername('');
+    setRole('');
+    setAllowedModules([]);
+    setAllowedMachineIds([]);
     setIsAuthenticated(false);
   }, []);
 
@@ -65,9 +103,15 @@ export const AuthProvider = ({ children }) => {
         if (cancelled) return;
 
         if (response.ok && data.success) {
-          const name = data.user?.username || storedUsername || '';
-          setUsername(name);
-          writeStoredAuth(storedToken, name);
+          applyProfile(
+            {
+              username: data.user?.username || storedUsername || '',
+              role: data.user?.role,
+              allowedModules: data.user?.allowedModules,
+              allowedMachineIds: data.user?.allowedMachineIds,
+            },
+            storedToken,
+          );
           return;
         }
 
@@ -77,6 +121,9 @@ export const AuthProvider = ({ children }) => {
           if (!cancelled) {
             setToken('');
             setUsername('');
+            setRole('');
+            setAllowedModules([]);
+            setAllowedMachineIds([]);
             setIsAuthenticated(false);
           }
           return;
@@ -92,12 +139,30 @@ export const AuthProvider = ({ children }) => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [applyProfile]);
 
-  const login = useCallback((authToken, user = '') => {
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+
+    const onFocus = () => {
+      refreshProfile();
+    };
+    const interval = window.setInterval(refreshProfile, 45_000);
+
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.clearInterval(interval);
+    };
+  }, [isAuthenticated, refreshProfile]);
+
+  const login = useCallback((authToken, user = '', userRole = '', modules = null, machines = null) => {
     writeStoredAuth(authToken, user);
     setToken(authToken);
     setUsername(user);
+    setRole(userRole || getRoleFromToken(authToken));
+    setAllowedModules(modules || getAllowedModulesFromToken(authToken));
+    setAllowedMachineIds(Array.isArray(machines) ? machines : []);
     setIsAuthenticated(true);
   }, []);
 
@@ -106,11 +171,26 @@ export const AuthProvider = ({ children }) => {
       isAuthenticated,
       token,
       username,
+      role,
+      allowedModules,
+      allowedMachineIds,
       loading,
       login,
       logout,
+      refreshProfile,
     }),
-    [isAuthenticated, token, username, loading, login, logout]
+    [
+      isAuthenticated,
+      token,
+      username,
+      role,
+      allowedModules,
+      allowedMachineIds,
+      loading,
+      login,
+      logout,
+      refreshProfile,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

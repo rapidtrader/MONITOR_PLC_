@@ -1,7 +1,17 @@
+import { readStoredAuth } from '../utils/authToken';
+
 const rawBase =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL
     ? String(import.meta.env.VITE_API_BASE_URL).replace(/\/$/, '')
     : '';
+
+export function apiAuthHeaders(extra = {}) {
+  const { token } = readStoredAuth();
+  return {
+    ...extra,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
 
 export const apiUrl = (path) => {
   const p = path.startsWith('/') ? path : `/${path}`;
@@ -34,7 +44,7 @@ export function getApiBaseLabel() {
   const proxy =
     typeof import.meta !== 'undefined' && import.meta.env?.VITE_DEV_PROXY_TARGET
       ? String(import.meta.env.VITE_DEV_PROXY_TARGET).replace(/\/$/, '')
-      : 'http://127.0.0.1:4002';
+      : '(LAN IP :4002 — see vite devProxyTarget)';
   if (typeof window !== 'undefined' && import.meta.env?.DEV) {
     return `${window.location.origin} → proxy → ${proxy}`;
   }
@@ -92,8 +102,11 @@ export async function compactCameraVideos(machineId, { force = false } = {}) {
   return data;
 }
 
-export async function fetchApi(path) {
-  const res = await fetch(apiUrl(path));
+export async function fetchApi(path, options = {}) {
+  const res = await fetch(apiUrl(path), {
+    ...options,
+    headers: apiAuthHeaders(options.headers),
+  });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.success === false) {
     throw new Error(data.message || `Request failed: ${path}`);
