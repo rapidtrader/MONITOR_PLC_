@@ -8,10 +8,29 @@ const COLLECTION = 'sweeping_plan_vs_actual';
 
 const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
 
-const dayRangeIst = (planDate) => {
-  const start = new Date(`${planDate}T00:00:00+05:30`);
-  const end = new Date(`${planDate}T23:59:59.999+05:30`);
+const todayIstDate = () => {
+  const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+  return ist.toISOString().slice(0, 10);
+};
+
+const dayRangeIst = (fromDate, toDate) => {
+  const endDate = toDate || fromDate;
+  const start = new Date(`${fromDate}T00:00:00+05:30`);
+  const end = new Date(`${endDate}T23:59:59.999+05:30`);
   return { start, end };
+};
+
+const listDatesInRange = (fromDate, toDate, maxDays = 31) => {
+  const out = [];
+  const start = new Date(`${fromDate}T12:00:00Z`);
+  const end = new Date(`${toDate}T12:00:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return [fromDate];
+  const cur = new Date(start);
+  while (cur <= end && out.length < maxDays) {
+    out.push(cur.toISOString().slice(0, 10));
+    cur.setUTCDate(cur.getUTCDate() + 1);
+  }
+  return out.length ? out : [fromDate];
 };
 
 const downsample = (points, max = 400) => {
@@ -148,16 +167,17 @@ class SweepingPlanVsActual {
     return SweepingPlanVsActual.docToReport(saved);
   }
 
-  static async loadActualTrack(machineId, planDate) {
-    const { start, end } = dayRangeIst(planDate);
+  static async loadActualTrack(machineId, planDate, toDate) {
+    const { start, end } = dayRangeIst(planDate, toDate);
     const col = getDatabase().collection(GPS_COL);
+    const limit = toDate && toDate !== planDate ? 10000 : 5000;
     const rows = await col
       .find({
         deviceId: String(machineId).trim(),
         recorded_at: { $gte: start, $lte: end },
       })
       .sort({ recorded_at: 1, created_at: 1 })
-      .limit(5000)
+      .limit(limit)
       .project({ latitude: 1, longitude: 1, recorded_at: 1, speed: 1 })
       .toArray();
 
@@ -326,6 +346,216 @@ class SweepingPlanVsActual {
       }
     }
     return SweepingPlanVsActual.applyMachineFilter(base, machineId);
+  }
+
+  /** Machine-scoped live Plan vs Actual payload (for HMI Live Map; supports date range). */
+  static async reportForMachine({ machineId, planDate, fromDate, toDate }) {
+    const mid = String(machineId || '').trim();
+    if (!mid) {
+      const err = new Error('machineId is required');
+      err.status = 400;
+      throw err;
+    }
+    const isYmd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+    const rawFrom = String(fromDate || planDate || '').trim();
+    const rawTo = String(toDate || planDate || fromDate || '').trim();
+    const today = todayIstDate();
+    let startD = isYmd(rawFrom) ? rawFrom : (isYmd(rawTo) ? rawTo : today);
+    let endD = isYmd(rawTo) ? rawTo : startD;
+    if (startD > endD) {
+      const tmp = startD;
+      startD = endD;
+      endD = tmp;
+    }
+    const isRange = startD !== endD;
+    const rangeLabel = isRange ? `${startD} → ${endD}` : startD;
+
+    const db = getDatabase();
+    const machine = await db.collection('sweeping_machines').findOne({ machineId: mid });
+    const actualFull = await SweepingPlanVsActual.loadActualTrack(mid, startD, endD);
+    const actualKm = round3(pathLengthKm(actualFull.map((p) => ({ lat: p.lat, lng: p.lng }))));
+    const actualTrack = downsample(actualFull, isRange ? 500 : 400);
+
+    const emptyBase = (message) => ({
+      hasPlan: false,
+      machineId: mid,
+      machineName: machine?.machineName || '',
+      vehicleNumber: machine?.vehicleNumber || '',
+      assignedProjectId: machine?.assignedProjectId || '',
+      assignedProjectName: machine?.assignedProjectName || '',
+      planDate: endD,
+      fromDate: startD,
+      toDate: endD,
+      message,
+      summary: {
+        plannedKm: 0,
+        actualKm,
+        varianceKm: actualKm,
+        roadsPlanned: 0,
+        roadsCompleted: 0,
+        roadsPartial: 0,
+        roadsMissed: 0,
+      },
+      plannedRoads: [],
+      plannedPolylines: [],
+      actualTrack,
+      dataSource: 'live',
+    });
+
+    if (!machine || !machine.assignedProjectId) {
+      return emptyBase(
+        machine
+          ? 'No project assigned to this machine yet.'
+          : 'Machine is not registered in Sweeping fleet yet.',
+      );
+    }
+
+    const dates = listDatesInRange(startD, endD, 31);
+    const plans = [];
+    for (const d of dates) {
+      const p = await SweepingDailyPlan.findByProjectAndDate(machine.assignedProjectId, d);
+      if (p) plans.push(p);
+    }
+    if (!plans.length) {
+      return emptyBase(`No daily plan found for ${rangeLabel}.`);
+    }
+
+    const uniqueRoads = new Map();
+    let plannedKm = 0;
+    let projectName = machine.assignedProjectName || '';
+    let vehicleNumber = machine.vehicleNumber || '';
+    let machineName = machine.machineName || '';
+    let matchedAny = false;
+
+    for (const plan of plans) {
+      if (plan.assignedProjectName) projectName = plan.assignedProjectName;
+      const block = (plan.machines || []).find((m) => m.machineId === mid);
+      if (!block) continue;
+      matchedAny = true;
+      if (block.machineName) machineName = block.machineName;
+      if (block.vehicleNumber) vehicleNumber = block.vehicleNumber;
+      plannedKm += Number(block.assignedKm) || 0;
+      for (const r of block.roads || []) {
+        const key = String(r.roadId || r.roadRefId || '');
+        if (!key || uniqueRoads.has(key)) continue;
+        uniqueRoads.set(key, r);
+      }
+    }
+
+    if (!matchedAny) {
+      return {
+        ...emptyBase(`No roads planned for this machine on ${rangeLabel}.`),
+        assignedProjectName: projectName,
+      };
+    }
+
+    const roadList = [...uniqueRoads.values()];
+    const roadIds = roadList.map((r) => r.roadRefId).filter(Boolean);
+    const roadOids = roadIds
+      .map((id) => {
+        try {
+          return new ObjectId(id);
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean);
+    const roadCodeIds = roadList.map((r) => r.roadId).filter(Boolean);
+
+    const roadDocs = [];
+    const seenRoadDocIds = new Set();
+    const pushRoadDocs = (docs) => {
+      for (const d of docs || []) {
+        const key = String(d._id || d.roadId || '');
+        if (!key || seenRoadDocIds.has(key)) continue;
+        seenRoadDocIds.add(key);
+        roadDocs.push(d);
+      }
+    };
+    if (roadOids.length) {
+      const byOid = await db
+        .collection(ROAD_COL)
+        .find({ _id: { $in: roadOids } })
+        .project({ gpsPoints: 1, roadId: 1 })
+        .toArray();
+      pushRoadDocs(byOid);
+    }
+    if (roadCodeIds.length) {
+      const byCode = await db
+        .collection(ROAD_COL)
+        .find({ roadId: { $in: roadCodeIds } })
+        .project({ gpsPoints: 1, roadId: 1 })
+        .toArray();
+      pushRoadDocs(byCode);
+    }
+
+    const roadGeom = new Map();
+    const roadGeomByRoadId = new Map();
+    for (const d of roadDocs) {
+      const geom = normalizeGpsPoints(d.gpsPoints);
+      roadGeom.set(String(d._id), geom);
+      if (d.roadId) roadGeomByRoadId.set(String(d.roadId), geom);
+    }
+
+    let roadsPlanned = 0;
+    let roadsCompleted = 0;
+    let roadsPartial = 0;
+    let roadsMissed = 0;
+    const plannedRoads = [];
+    const plannedPolylines = [];
+
+    for (const r of roadList) {
+      roadsPlanned += 1;
+      const geom =
+        roadGeom.get(String(r.roadRefId)) ||
+        roadGeomByRoadId.get(String(r.roadId)) ||
+        [];
+      if (geom.length > 1) plannedPolylines.push(geom);
+      const { pct, status } = roadCoverage(
+        geom,
+        actualFull.map((p) => ({ lat: p.lat, lng: p.lng })),
+      );
+      if (status === 'Completed') roadsCompleted += 1;
+      else if (status === 'Partial') roadsPartial += 1;
+      else roadsMissed += 1;
+
+      plannedRoads.push({
+        roadId: r.roadId,
+        roadName: r.roadName,
+        areaName: r.areaName,
+        colonyName: r.colonyName,
+        plannedKm: r.plannedKm,
+        status,
+        coveragePct: pct,
+      });
+    }
+
+    const plannedKmRounded = round3(plannedKm);
+    return {
+      hasPlan: true,
+      machineId: mid,
+      machineName,
+      vehicleNumber,
+      assignedProjectId: machine.assignedProjectId,
+      assignedProjectName: projectName,
+      planDate: endD,
+      fromDate: startD,
+      toDate: endD,
+      message: '',
+      summary: {
+        plannedKm: plannedKmRounded,
+        actualKm,
+        varianceKm: round3(actualKm - plannedKmRounded),
+        roadsPlanned,
+        roadsCompleted,
+        roadsPartial,
+        roadsMissed,
+      },
+      plannedRoads,
+      plannedPolylines,
+      actualTrack,
+      dataSource: 'live',
+    };
   }
 }
 

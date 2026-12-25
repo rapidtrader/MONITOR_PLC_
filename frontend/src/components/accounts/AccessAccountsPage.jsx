@@ -58,7 +58,8 @@ const CONFIG = {
     create: createAdminAccount,
     setActive: (id, role, isActive) => setAdminAccountActive(id, role, isActive),
     setModules: (id, _role, modules) => setAdminAccountModules(id, modules),
-    setMachines: (id, _role, machineIds) => setAdminAccountMachines(id, machineIds),
+    setMachines: (id, _role, machineIds, allowedCameras) =>
+      setAdminAccountMachines(id, machineIds, allowedCameras),
     createRole: 'admin',
     createLabel: '+ Add admin',
     emptyHint: 'No admin accounts yet.',
@@ -71,7 +72,8 @@ const CONFIG = {
     create: createUserAccount,
     setActive: (id, _role, isActive) => setUserAccountActive(id, isActive),
     setModules: (id, _role, modules) => setUserAccountModules(id, modules),
-    setMachines: (id, _role, machineIds) => setUserAccountMachines(id, machineIds),
+    setMachines: (id, _role, machineIds, allowedCameras) =>
+      setUserAccountMachines(id, machineIds, allowedCameras),
     createRole: 'user',
     createLabel: '+ Add user',
     emptyHint: 'No user accounts yet.',
@@ -141,9 +143,9 @@ export default function AccessAccountsPage({ kind, embedded = false }) {
   });
 
   const machinesMutation = useMutation({
-    mutationFn: ({ id, role, machineIds }) => {
+    mutationFn: ({ id, role, machineIds, allowedCameras }) => {
       if (!cfg.setMachines) return Promise.reject(new Error('Machines cannot be changed here'));
-      return cfg.setMachines(id, role, machineIds);
+      return cfg.setMachines(id, role, machineIds, allowedCameras);
     },
     onSuccess: () => {
       setMachinesError('');

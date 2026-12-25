@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { io } from 'socket.io-client';
 import { getSocketIoConnectConfig } from '../api/client';
+import { isValidCoord } from '../utils/loadGoogleMaps';
 
 export function useGpsRealtime(deviceId) {
   const queryClient = useQueryClient();
@@ -24,6 +25,7 @@ export function useGpsRealtime(deviceId) {
     const onGps = (point) => {
       if (!point?.deviceId) return;
       if (did && point.deviceId !== did) return;
+      if (!isValidCoord(point)) return;
       setLive(point);
       queryClient.setQueryData(['hmi32', 'gps', 'latest', point.deviceId], point);
       scheduleHistoryRefresh();

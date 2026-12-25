@@ -64,6 +64,7 @@ const LiveMapPage = () => {
     queryKey: FLEET_KEY,
     queryFn: fetchLiveMapFleet,
     refetchInterval: REFRESH_MS,
+    refetchIntervalInBackground: false,
   });
 
   const fleet = fleetQuery.data;

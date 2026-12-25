@@ -25,6 +25,10 @@ function makeAuthTableMapper(tableName, { withModules = false, withContact = fal
           row.allowed_machine_ids == null
             ? undefined
             : parseJsonColumn(row.allowed_machine_ids) || [];
+        doc.allowedCameras =
+          row.allowed_cameras == null
+            ? undefined
+            : parseJsonColumn(row.allowed_cameras) || {};
         doc.created_by = row.created_by == null ? null : String(row.created_by);
       }
       if (withContact) {
@@ -51,6 +55,10 @@ function makeAuthTableMapper(tableName, { withModules = false, withContact = fal
       if (withModules && $set.allowedMachineIds !== undefined) {
         fields.push('allowed_machine_ids = ?');
         params.push(JSON.stringify($set.allowedMachineIds || []));
+      }
+      if (withModules && $set.allowedCameras !== undefined) {
+        fields.push('allowed_cameras = ?');
+        params.push($set.allowedCameras == null ? null : JSON.stringify($set.allowedCameras));
       }
       if ($set.last_login !== undefined) {
         fields.push('last_login = ?');

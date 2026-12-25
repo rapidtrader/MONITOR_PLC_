@@ -23,11 +23,13 @@ export const apiUrl = (path) => {
  * Prod: same-origin (empty url).
  */
 export function getSocketIoConnectConfig() {
+  const { token } = readStoredAuth();
   const options = {
     path: '/socket.io',
     transports: ['polling', 'websocket'],
     withCredentials: true,
     reconnectionAttempts: 12,
+    ...(token ? { auth: { token } } : {}),
   };
   if (typeof import.meta !== 'undefined' && import.meta.env?.DEV) {
     const direct = String(

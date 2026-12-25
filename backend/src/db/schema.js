@@ -1,6 +1,6 @@
 const mysql = require('mysql2/promise');
 const { getPool, mysqlConfig } = require('./mysqlPool');
-const { TABLES_WITH_NUMERIC_ID } = require('./sequentialId');
+const { TABLES_WITH_NUMERIC_ID, seedAllSequences } = require('./sequentialId');
 
 const ensureDatabase = async () => {
   const { host, user, password, database } = mysqlConfig;
@@ -56,6 +56,26 @@ const statements = [
     doc JSON NOT NULL
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 
+  `CREATE TABLE IF NOT EXISTS id_sequences (
+    table_name VARCHAR(64) NOT NULL PRIMARY KEY,
+    last_id BIGINT UNSIGNED NOT NULL DEFAULT 0
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+  `CREATE TABLE IF NOT EXISTS saved_images (
+    id VARCHAR(32) NOT NULL PRIMARY KEY,
+    machine_id VARCHAR(128) NOT NULL,
+    source VARCHAR(16) NOT NULL DEFAULT 'ahd',
+    camera_channel VARCHAR(32) NOT NULL,
+    camera_name VARCHAR(128) NOT NULL DEFAULT '',
+    filename VARCHAR(255) NOT NULL,
+    rel_path VARCHAR(512) NOT NULL,
+    size_bytes BIGINT NOT NULL DEFAULT 0,
+    captured_at DATETIME(3) NOT NULL,
+    created_at DATETIME(3) NOT NULL,
+    KEY idx_saved_images_machine_time (machine_id, captured_at DESC),
+    KEY idx_saved_images_time (captured_at DESC)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
   `CREATE TABLE IF NOT EXISTS machine_logs (
     id VARCHAR(32) NOT NULL PRIMARY KEY,
     machine_id VARCHAR(128) NOT NULL,
@@ -68,7 +88,8 @@ const statements = [
     source VARCHAR(64) NULL,
     updated_at DATETIME(3) NOT NULL,
     created_at DATETIME(3) NOT NULL,
-    KEY idx_machine_logs_machine_updated (machine_id, updated_at DESC)
+    KEY idx_machine_logs_machine_updated (machine_id, updated_at DESC),
+    KEY idx_machine_logs_updated (updated_at DESC)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 
   `CREATE TABLE IF NOT EXISTS machineinfos (
@@ -371,6 +392,24 @@ const initializeSchema = async () => {
   await dropRemovedTables(pool);
   await migrateIdColumnWidths(pool);
   await migrateAuthAllowedModules(pool);
+  await migratePerformanceIndexes(pool);
+  await seedAllSequences(pool);
+};
+
+const migratePerformanceIndexes = async (pool) => {
+  try {
+    const [rows] = await pool.execute(
+      `SHOW INDEX FROM \`machine_logs\` WHERE Key_name = 'idx_machine_logs_updated'`
+    );
+    if (!rows || rows.length === 0) {
+      await pool.execute(
+        'ALTER TABLE `machine_logs` ADD INDEX `idx_machine_logs_updated` (`updated_at` DESC)'
+      );
+      console.log('[db] Added index idx_machine_logs_updated on machine_logs');
+    }
+  } catch (e) {
+    console.warn('[db] idx_machine_logs_updated skipped:', e.message);
+  }
 };
 
 const migrateAuthAllowedModules = async (pool) => {
@@ -382,6 +421,11 @@ const migrateAuthAllowedModules = async (pool) => {
     }
     try {
       await pool.execute(`ALTER TABLE \`${table}\` ADD COLUMN allowed_machine_ids JSON NULL`);
+    } catch {
+      /* exists */
+    }
+    try {
+      await pool.execute(`ALTER TABLE \`${table}\` ADD COLUMN allowed_cameras JSON NULL`);
     } catch {
       /* exists */
     }

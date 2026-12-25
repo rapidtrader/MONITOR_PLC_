@@ -10,18 +10,25 @@ export function useHmi32Latest() {
       const rows = Array.isArray(data.data) ? data.data : data.data ? [data.data] : [];
       return rows;
     },
+    staleTime: 1500,
     refetchInterval: 2000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
   });
 }
 
-export function useHmi32History() {
+export function useHmi32History(limit = 24) {
+  const n = Math.max(1, Math.min(200, Number(limit) || 24));
   return useQuery({
-    queryKey: ['hmi32', 'history'],
+    queryKey: ['hmi32', 'history', n],
     queryFn: async () => {
-      const data = await fetchApi('/api/hmi32/history');
+      const data = await fetchApi(`/api/hmi32/history?limit=${n}`);
       return Array.isArray(data.data) ? data.data : [];
     },
-    refetchInterval: 2000,
+    staleTime: 3000,
+    refetchInterval: 5000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -45,7 +52,10 @@ export function useMachineInfo() {
           : [];
       return { machines, dbInfos };
     },
-    refetchInterval: 5000,
+    staleTime: 5000,
+    refetchInterval: 10000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -56,6 +66,7 @@ export function useReportsSessions() {
       const data = await fetchApi('/api/hmi32/reports/sessions');
       return Array.isArray(data.data) ? data.data : [];
     },
+    staleTime: 15000,
   });
 }
 
@@ -66,6 +77,7 @@ export function useReportsRuntime() {
       const data = await fetchApi('/api/hmi32/reports/runtime');
       return data.data || { suction_total_seconds: 0, daily_seconds: {} };
     },
+    staleTime: 15000,
   });
 }
 

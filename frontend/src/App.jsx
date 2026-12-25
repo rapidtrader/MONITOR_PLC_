@@ -10,6 +10,7 @@ import MachineInfoPage from './components/MachineInfoPage';
 import ReportsPage from './components/ReportsPage';
 import CameraVideosPage from './components/CameraVideosPage';
 import SavedVideosPage from './components/SavedVideosPage';
+import SavedImagesPage from './components/SavedImagesPage';
 import GpsTrackingPage from './components/GpsTrackingPage';
 import LiveMapPage from './components/livemap/LiveMapPage';
 import SweeperMonitoringPage from './components/sweeper/SweeperMonitoringPage';
@@ -79,6 +80,7 @@ const App = () => {
         <Route path={APP_ROUTES.REPORTS} element={<ReportsPage />} />
         <Route path={APP_ROUTES.CAMERA_VIDEOS} element={<CameraVideosPage />} />
         <Route path={APP_ROUTES.SAVED_VIDEOS} element={<SavedVideosPage />} />
+        <Route path={APP_ROUTES.SAVED_IMAGES} element={<SavedImagesPage />} />
         <Route path={APP_ROUTES.GPS} element={<GpsTrackingPage />} />
         <Route path={APP_ROUTES.LIVE_MAP} element={<LiveMapPage />} />
         <Route path={APP_ROUTES.SWEEPER_MONITORING} element={<SweeperMonitoringPage />} />

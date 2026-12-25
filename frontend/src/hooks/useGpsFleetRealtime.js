@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { io } from 'socket.io-client';
 import { getSocketIoConnectConfig } from '../api/client';
 import { buildFleetStats, vehicleFromGps } from '../utils/buildLiveMapFleet';
+import { isValidCoord } from '../utils/loadGoogleMaps';
 
 const FLEET_KEY = ['live-map', 'fleet'];
 
@@ -33,6 +34,7 @@ export function useGpsFleetRealtime() {
 
     const onGps = (point) => {
       if (!point?.deviceId) return;
+      if (!isValidCoord(point)) return;
 
       queryClient.setQueryData(['hmi32', 'gps', 'latest', point.deviceId], point);
 

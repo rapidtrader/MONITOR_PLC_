@@ -19,6 +19,7 @@ const {
 } = require('./services/authService');
 const cameraVideosRouter = require('./routes/cameraVideos');
 const savedVideosRouter = require('./routes/savedVideos');
+const savedImagesRouter = require('./routes/savedImages');
 const gpsRouter = require('./routes/gps');
 const sweepingProjectsRouter = require('./routes/sweepingProjects');
 const SweepingProject = require('./models/SweepingProject');
@@ -50,9 +51,12 @@ const PORT = process.env.PORT || 4002;
 const HOST = process.env.HOST || '0.0.0.0';
 
 const corsOrigins = [
-  // Production domain
+  // Production domain & VPS IP
   'https://monitor.dynacleanindustries.com',
   'http://monitor.dynacleanindustries.com',
+  'https://72.61.237.99',
+  'http://72.61.237.99',
+  'http://72.61.237.99:4002',
   // Local dev
   'http://localhost:5173',
   'http://localhost:5174',
@@ -80,8 +84,31 @@ app.use((req, res, next) => {
   return next();
 });
 
+app.get('/api/camera-videos/config', optionalAuth, enrichAuthModules, (req, res) => {
+  const requested = String(req.query.machineId || '').trim() || undefined;
+  if (requested && req.auth) {
+    try {
+      assertMachineAllowed(req.auth, requested);
+    } catch (err) {
+      return res.status(err.status || 403).json({ success: false, message: err.message });
+    }
+  }
+  const all = getCameraConfigs(requested);
+  if (!req.auth) {
+    return res.status(401).json({ success: false, message: 'Not authenticated' });
+  }
+  const filtered = {};
+  for (const [mid, cfg] of Object.entries(all)) {
+    if (filterByMachineScope(req.auth, [{ machineId: mid }]).length > 0) {
+      filtered[mid] = cfg;
+    }
+  }
+  return res.json({ success: true, data: filtered });
+});
+
 app.use('/api/camera-videos', cameraVideosRouter);
 app.use('/api/saved-videos', savedVideosRouter);
+app.use('/api/saved-images', savedImagesRouter);
 app.use('/api/gps', gpsRouter);
 app.use('/api/sweeping/projects', sweepingProjectsRouter);
 app.use('/api/sweeping/machines', sweepingMachinesRouter);
@@ -100,7 +127,7 @@ const io = new SocketIOServer(httpServer, {
   cors: { origin: corsOrigins, credentials: true },
   transports: ['polling', 'websocket'],
 });
-const { setIo, emitCameraLiveFrame } = require('./realtime');
+const { setIo, emitCameraLiveFrame, emitCameraConfig, getCameraConfigs } = require('./realtime');
 setIo(io);
 
 const normalizeGps = (gps) => {
@@ -310,8 +337,36 @@ io.on('connection', (socket) => {
       }
       return;
     }
+    if (event === 'machine:camera:config') {
+      if (payload && payload.machineId) {
+        emitCameraConfig(payload);
+      }
+      return;
+    }
     handleMachineEvent(event, payload).catch(() => {});
   });
+
+  // Authenticate browser socket for machine-scoped live camera events
+  const authHeader = socket.handshake?.headers?.authorization || '';
+  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const token = String(socket.handshake?.auth?.token || bearer || '').trim();
+  if (token) {
+    const payload = verifyToken(token);
+    if (payload?.userId) {
+      const fakeReq = {
+        auth: {
+          userId: payload.userId,
+          username: payload.username,
+          role: String(payload.role || 'user').trim().toLowerCase() || 'user',
+          allowedModules: Array.isArray(payload.allowedModules) ? payload.allowedModules : [],
+          allowedMachineIds: Array.isArray(payload.allowedMachineIds) ? payload.allowedMachineIds : [],
+        },
+      };
+      enrichAuthModules(fakeReq, {}, (err) => {
+        if (!err && fakeReq.auth) socket.data.auth = fakeReq.auth;
+      });
+    }
+  }
 });
 
 app.get('/api/health', (_req, res) => {

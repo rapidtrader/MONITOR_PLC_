@@ -3,16 +3,16 @@ import {
   fitBoundsWithMaxZoom,
   getGoogleMapsApiKey,
   googleMapInteractionOptions,
+  isValidCoord,
   loadGoogleMaps,
+  onGoogleMapsAuthFailure,
 } from '../utils/loadGoogleMaps';
 
 const DEFAULT_CENTER = { lat: 28.594, lng: 77.0255 };
 const DEFAULT_ZOOM = 14;
 
 function validPoint(p) {
-  const lat = Number(p?.latitude ?? p?.lat);
-  const lng = Number(p?.longitude ?? p?.lng);
-  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+  return isValidCoord(p);
 }
 
 function clearOverlays(overlays) {
@@ -40,10 +40,11 @@ export default function GpsTrackMap({ points = [], latestId, height = 380, refit
   const [mapsReady, setMapsReady] = useState(false);
 
   useEffect(() => {
+    const offAuth = onGoogleMapsAuthFailure((msg) => setMapError(msg));
     const key = getGoogleMapsApiKey();
     if (!key) {
       setMapError('Set VITE_GOOGLE_MAPS_API_KEY in frontend/.env and restart npm run dev.');
-      return undefined;
+      return offAuth;
     }
     let cancelled = false;
     loadGoogleMaps(key)
@@ -67,6 +68,7 @@ export default function GpsTrackMap({ points = [], latestId, height = 380, refit
       });
     return () => {
       cancelled = true;
+      offAuth();
     };
   }, []);
 

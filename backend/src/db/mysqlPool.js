@@ -12,6 +12,10 @@ const mysqlConfig = {
   database: process.env.DB_NAME || 'plc_data',
   waitForConnections: true,
   connectionLimit: 20,
+  idleTimeout: 60000,
+  connectTimeout: 5000,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 10000,
   timezone: 'Z',
   dateStrings: false,
 };

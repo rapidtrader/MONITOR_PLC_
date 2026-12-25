@@ -12,6 +12,7 @@ const TABLES_WITH_NUMERIC_ID = [
   'camera_videos',
   'camera_video_pending',
   'saved_videos',
+  'saved_images',
   'sweeping_projects',
   'sweeping_machines',
   'sweeping_roads',
@@ -40,27 +41,95 @@ async function maxNumericId(pool, table) {
   return Number(rows[0]?.m) || 0;
 }
 
+const _seededTables = new Set();
+
+async function ensureSequenceTable(conn) {
+  await conn.execute(
+    `CREATE TABLE IF NOT EXISTS \`id_sequences\` (
+      \`table_name\` VARCHAR(64) NOT NULL PRIMARY KEY,
+      \`last_id\` BIGINT UNSIGNED NOT NULL DEFAULT 0
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
+  );
+}
+
+async function ensureSequenceRow(conn, table) {
+  if (_seededTables.has(table)) return;
+  const maxId = await maxNumericId(conn, table);
+  await conn.execute(
+    'INSERT IGNORE INTO `id_sequences` (`table_name`, `last_id`) VALUES (?, ?)',
+    [table, maxId]
+  );
+  await conn.execute(
+    'UPDATE `id_sequences` SET `last_id` = GREATEST(`last_id`, ?) WHERE `table_name` = ?',
+    [maxId, table]
+  );
+  _seededTables.add(table);
+}
+
+async function seedAllSequences(pool) {
+  const conn = await pool.getConnection();
+  try {
+    await ensureSequenceTable(conn);
+    for (const table of TABLES_WITH_NUMERIC_ID) {
+      try {
+        await ensureSequenceRow(conn, table);
+      } catch {
+        /* table may not exist yet */
+      }
+    }
+  } finally {
+    conn.release();
+  }
+}
+
+async function resyncSequence(pool, table) {
+  if (!TABLES_WITH_NUMERIC_ID.includes(table)) return;
+  const conn = await pool.getConnection();
+  try {
+    await ensureSequenceTable(conn);
+    _seededTables.delete(table);
+    await ensureSequenceRow(conn, table);
+  } finally {
+    conn.release();
+  }
+}
+
 async function allocateNextId(pool, table) {
   if (!TABLES_WITH_NUMERIC_ID.includes(table)) {
     throw new Error(`allocateNextId: unsupported table ${table}`);
   }
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-    const [rows] = await conn.execute(
-      `SELECT COALESCE(MAX(CAST(id AS UNSIGNED)), 0) + 1 AS n
-       FROM \`${table}\` WHERE id REGEXP '^[0-9]+$' FOR UPDATE`
-    );
-    const next = Number(rows[0]?.n) || 1;
-    const id = formatSequentialId(next);
-    await conn.commit();
-    return id;
-  } catch (e) {
-    await conn.rollback();
-    throw e;
-  } finally {
-    conn.release();
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const conn = await pool.getConnection();
+    try {
+      if (!_seededTables.has(table)) {
+        await ensureSequenceTable(conn);
+        await ensureSequenceRow(conn, table);
+      }
+      await conn.execute(
+        'UPDATE `id_sequences` SET `last_id` = LAST_INSERT_ID(`last_id` + 1) WHERE `table_name` = ?',
+        [table]
+      );
+      const [rows] = await conn.execute('SELECT LAST_INSERT_ID() AS n');
+      const next = Number(rows[0]?.n) || 0;
+      if (next > 0) {
+        return formatSequentialId(next);
+      }
+      _seededTables.delete(table);
+    } catch (e) {
+      if (e && e.code === 'ER_NO_SUCH_TABLE' && attempt < 3) {
+        await ensureSequenceTable(conn);
+        _seededTables.delete(table);
+        continue;
+      }
+      if (e && e.code === 'ER_LOCK_DEADLOCK' && attempt < 3) {
+        continue;
+      }
+      throw e;
+    } finally {
+      conn.release();
+    }
   }
+  throw new Error(`allocateNextId failed for ${table}`);
 }
 
 module.exports = {
@@ -68,5 +137,7 @@ module.exports = {
   formatSequentialId,
   isNumericId,
   maxNumericId,
+  seedAllSequences,
+  resyncSequence,
   allocateNextId,
 };

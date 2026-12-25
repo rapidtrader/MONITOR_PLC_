@@ -77,12 +77,17 @@ router.post('/', async (req, res) => {
     if (Array.isArray(req.body.machineIds)) {
       machineIds = await validateMachinesSubset(req.body.machineIds, req.auth);
     }
+    const allowedCameras =
+      req.body.allowedCameras && typeof req.body.allowedCameras === 'object'
+        ? req.body.allowedCameras
+        : undefined;
     const created = await User.createStaff({
       username,
       passwordHash,
       role: TARGET_ROLE,
       modules,
       machineIds,
+      allowedCameras,
       createdBy: req.auth?.username,
       email: req.body.email,
       phone: req.body.phone,
@@ -145,11 +150,13 @@ router.patch('/:id/machines', async (req, res) => {
   try {
     const id = String(req.params.id || '').trim();
     const machineIds = await validateMachinesSubset(req.body.machineIds, req.auth);
+    const allowedCameras =
+      req.body.allowedCameras !== undefined ? req.body.allowedCameras : undefined;
     const target = await User.findById(id, TARGET_ROLE);
     if (!target) {
       return res.status(404).json({ success: false, message: 'User account not found' });
     }
-    const updated = await User.setAllowedMachines(id, machineIds, TARGET_ROLE);
+    const updated = await User.setAllowedMachines(id, machineIds, TARGET_ROLE, allowedCameras);
     return res.json({ success: true, data: User.serialize(updated) });
   } catch (error) {
     const status = error.status || 400;

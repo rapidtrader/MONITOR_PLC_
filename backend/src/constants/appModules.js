@@ -5,6 +5,7 @@ const APP_MODULES = [
   { key: 'reports', label: 'Reports' },
   { key: 'camera-videos', label: 'Camera Videos' },
   { key: 'saved-videos', label: 'Saved Videos' },
+  { key: 'saved-images', label: 'Saved Images' },
   { key: 'gps', label: 'GPS Tracking' },
   { key: 'live-map', label: 'Live Map' },
   { key: 'sweeper-monitoring', label: 'Sweeper Monitoring' },

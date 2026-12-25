@@ -5,7 +5,12 @@ const AUTH_TABLES = [
 ];
 
 const { defaultModulesForRole, modulesForAccount, normalizeModuleList } = require('../constants/appModules');
-const { machinesForAccount, normalizeMachineIdList } = require('../constants/machineAccess');
+const {
+  machinesForAccount,
+  normalizeMachineIdList,
+  camerasForAccount,
+  normalizeAllowedCamerasMap,
+} = require('../constants/machineAccess');
 const { parseUserContact } = require('../constants/userContact');
 
 const normalizeUsername = (username) => String(username || '').trim().toLowerCase();
@@ -30,6 +35,7 @@ class User {
       updated_at: row.updated_at,
       allowedModules: modulesForAccount(role, row.allowedModules),
       allowedMachineIds: machinesForAccount(role, row.allowedMachineIds) ?? [],
+      allowedCameras: camerasForAccount(role, row.allowedCameras) ?? {},
       createdBy: row.created_by || null,
       email: role === 'user' || role === 'admin' ? row.email || null : undefined,
       phone: role === 'user' || role === 'admin' ? row.phone || null : undefined,
@@ -42,6 +48,7 @@ class User {
       passwordHash,
       allowedModules: modulesOverride,
       allowedMachineIds: machinesOverride,
+      allowedCameras: camerasOverride,
       createdBy,
       email,
       phone,
@@ -76,6 +83,9 @@ class User {
         machinesOverride !== undefined && machinesOverride !== null
           ? normalizeMachineIdList(machinesOverride)
           : [];
+      if (camerasOverride !== undefined && camerasOverride !== null) {
+        user.allowedCameras = normalizeAllowedCamerasMap(camerasOverride);
+      }
       const creator = String(createdBy || '').trim().toLowerCase();
       user.created_by = creator || null;
     }
@@ -87,7 +97,7 @@ class User {
     return { ...user, _id: result.insertedId, role };
   }
 
-  static async createStaff({ username, passwordHash, role, modules, machineIds, createdBy, email, phone }) {
+  static async createStaff({ username, passwordHash, role, modules, machineIds, allowedCameras, createdBy, email, phone }) {
     const normalized = normalizeUsername(username);
     if (!normalized) {
       const err = new Error('Username is required');
@@ -126,6 +136,7 @@ class User {
         passwordHash,
         allowedModules: modules,
         allowedMachineIds: machineIds !== undefined ? normalizeMachineIdList(machineIds) : undefined,
+        allowedCameras: allowedCameras !== undefined ? normalizeAllowedCamerasMap(allowedCameras) : undefined,
         createdBy,
         email: contact.email,
         phone: contact.phone,
@@ -232,6 +243,7 @@ class User {
       { _id: new ObjectId(String(id)) },
       { $set: { is_active: Boolean(isActive), updated_at: new Date() } },
     );
+    require('../middleware/enrichAuthModules').invalidateAuthModulesCache(id, role);
     return User.findById(id, role);
   }
 
@@ -256,10 +268,11 @@ class User {
       { _id: new ObjectId(String(id)) },
       { $set: { allowedModules: list, updated_at: new Date() } },
     );
+    require('../middleware/enrichAuthModules').invalidateAuthModulesCache(id, accountRole);
     return User.findById(id, accountRole);
   }
 
-  static async setAllowedMachines(id, machineIds, role) {
+  static async setAllowedMachines(id, machineIds, role, allowedCameras) {
     const target = await User.findById(id, role);
     if (!target) {
       const err = new Error('Account not found');
@@ -274,12 +287,24 @@ class User {
     const accountRole = target.role;
     const table = User.tableForRole(accountRole);
     const list = normalizeMachineIdList(machineIds);
+    const $set = { allowedMachineIds: list, updated_at: new Date() };
+    if (allowedCameras !== undefined) {
+      const rawMap = normalizeAllowedCamerasMap(allowedCameras);
+      const scopedMap = {};
+      for (const mid of list) {
+        if (Object.prototype.hasOwnProperty.call(rawMap, mid)) {
+          scopedMap[mid] = rawMap[mid];
+        }
+      }
+      $set.allowedCameras = scopedMap;
+    }
     const db = require('../mongodb').getDatabase();
     const { ObjectId } = require('../mongodb');
     await db.collection(table).updateOne(
       { _id: new ObjectId(String(id)) },
-      { $set: { allowedMachineIds: list, updated_at: new Date() } },
+      { $set },
     );
+    require('../middleware/enrichAuthModules').invalidateAuthModulesCache(id, accountRole);
     return User.findById(id, accountRole);
   }
 }

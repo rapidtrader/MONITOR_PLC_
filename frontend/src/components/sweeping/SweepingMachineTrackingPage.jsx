@@ -68,6 +68,7 @@ const SweepingMachineTrackingPage = () => {
     queryFn: () => fetchMachineTracking(projectId),
     enabled: Boolean(projectId),
     refetchInterval: REFRESH_SEC * 1000,
+    refetchIntervalInBackground: false,
   });
 
   const payload = trackingQuery.data;

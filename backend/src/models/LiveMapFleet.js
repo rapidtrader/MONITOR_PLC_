@@ -54,20 +54,56 @@ const resolveMachineEnrich = (deviceId, { sweep, info, hmi } = {}) => {
 };
 
 class LiveMapFleet {
-  /** Same “latest per deviceId” as GET /api/gps/latest/:id (recorded_at, then created_at). */
+  /** Latest valid non-(0,0) GPS point per deviceId (shows last known fix if live stops). */
   static async latestGpsMap() {
-    const rows = await getDatabase()
-      .collection('gps_locations')
-      .aggregate([
-        { $sort: { recorded_at: -1, created_at: -1 } },
-        { $group: { _id: '$deviceId', doc: { $first: '$$ROOT' } } },
-      ])
-      .toArray();
+    const { getPool } = require('../db/mysqlPool');
+    const pool = getPool();
     const map = new Map();
-    for (const r of rows) {
-      if (r._id) map.set(String(r._id), GpsLocation.serialize(r.doc));
+    try {
+      const [rows] = await pool.execute(
+        `SELECT g.*
+         FROM gps_locations g
+         INNER JOIN (
+           SELECT device_id, MAX(CONCAT(DATE_FORMAT(recorded_at, '%Y-%m-%d %H:%i:%s.%f'), '|', LPAD(id, 16, '0'))) AS max_key
+           FROM gps_locations
+           WHERE (ABS(latitude) > 0.0001 OR ABS(longitude) > 0.0001)
+           GROUP BY device_id
+         ) latest
+           ON g.device_id = latest.device_id
+          AND CONCAT(DATE_FORMAT(g.recorded_at, '%Y-%m-%d %H:%i:%s.%f'), '|', LPAD(g.id, 16, '0')) = latest.max_key`
+      );
+      for (const row of rows) {
+        if (!row.device_id) continue;
+        map.set(String(row.device_id), GpsLocation.serialize({
+          _id: row.id,
+          deviceId: row.device_id,
+          latitude: row.latitude,
+          longitude: row.longitude,
+          speed: row.speed,
+          altitude: row.altitude,
+          satellites: row.satellites,
+          fixValid: Boolean(row.fix_valid),
+          recorded_at: row.recorded_at,
+          created_at: row.created_at,
+          source: row.source,
+        }));
+      }
+      return map;
+    } catch {
+      const rows = await getDatabase()
+        .collection('gps_locations')
+        .aggregate([
+          { $sort: { recorded_at: -1, created_at: -1 } },
+          { $group: { _id: '$deviceId', doc: { $first: '$$ROOT' } } },
+        ])
+        .toArray();
+      for (const r of rows) {
+        if (r._id && (Math.abs(Number(r.doc?.latitude) || 0) > 0.0001 || Math.abs(Number(r.doc?.longitude) || 0) > 0.0001)) {
+          map.set(String(r._id), GpsLocation.serialize(r.doc));
+        }
+      }
+      return map;
     }
-    return map;
   }
 
   static vehicleFromGps(gps, enrich = {}) {

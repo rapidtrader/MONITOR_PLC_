@@ -23,7 +23,9 @@ export function useGpsLatest(deviceId) {
       const data = await fetchApi(`/api/gps/latest/${encodeURIComponent(did)}`);
       return data.data;
     },
+    staleTime: 10_000,
     refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
   });
 }
 
@@ -53,6 +55,8 @@ export function useGpsHistory(deviceId) {
       items: data.pages.flatMap((p) => p.items || []),
       total: data.pages[0]?.total ?? 0,
     }),
+    staleTime: 15_000,
     refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 }

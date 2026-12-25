@@ -1,6 +1,6 @@
 const { getPool, toMysqlDate, parseJsonColumn } = require('./mysqlPool');
 const { ObjectId } = require('./objectId');
-const { allocateNextId, TABLES_WITH_NUMERIC_ID } = require('./sequentialId');
+const { allocateNextId, resyncSequence, TABLES_WITH_NUMERIC_ID } = require('./sequentialId');
 const { makeAuthTableMapper, asObjectId } = require('./authTableMapper');
 
 const COLLECTION_ALIASES = {
@@ -1025,6 +1025,10 @@ class Collection {
         return { insertedId: new ObjectId(useId), acknowledged: true };
       } catch (e) {
         if (e && e.code === 'ER_DUP_ENTRY' && !doc._id && attempt < 5) {
+          await resyncSequence(pool, tbl).catch(() => {});
+          continue;
+        }
+        if (e && e.code === 'ER_LOCK_DEADLOCK' && attempt < 5) {
           continue;
         }
         throw e;

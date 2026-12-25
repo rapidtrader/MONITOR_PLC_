@@ -43,11 +43,12 @@ export async function fetchAdminAccounts() {
   return data.data || [];
 }
 
-export async function createAdminAccount({ username, password, modules, machineIds, phone, email }) {
+export async function createAdminAccount({ username, password, modules, machineIds, allowedCameras, phone, email }) {
   const body = { username, password, phone: String(phone || '').trim() };
   if (email != null && String(email).trim()) body.email = String(email).trim();
   if (Array.isArray(modules)) body.modules = modules;
   if (Array.isArray(machineIds)) body.machineIds = machineIds;
+  if (allowedCameras && typeof allowedCameras === 'object') body.allowedCameras = allowedCameras;
   const res = await authFetch(base(), {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
@@ -86,11 +87,15 @@ export async function setAdminAccountModules(id, modules) {
   return data.data;
 }
 
-export async function setAdminAccountMachines(id, machineIds) {
+export async function setAdminAccountMachines(id, machineIds, allowedCameras) {
+  const body = { machineIds };
+  if (allowedCameras && typeof allowedCameras === 'object') {
+    body.allowedCameras = allowedCameras;
+  }
   const res = await authFetch(`${base()}/${encodeURIComponent(id)}/machines`, {
     method: 'PATCH',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ machineIds }),
+    body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.success === false) {

@@ -4,6 +4,9 @@ import PageLayout from './PageLayout';
 import { useGpsDevices, useGpsHistory, useGpsLatest } from '../hooks/useHmi32Gps';
 import { useGpsRealtime } from '../hooks/useGpsRealtime';
 import GpsTrackMap from './GpsTrackMap';
+import { isValidCoord } from '../utils/loadGoogleMaps';
+
+const LIVE_FRESH_MS = 2 * 60 * 1000;
 
 const fmtCoord = (n, d = 6) => {
   const x = Number(n);
@@ -38,9 +41,20 @@ export default function GpsTrackingPage() {
   const activeDevice = deviceId || devices[0] || '';
   const { live } = useGpsRealtime(activeDevice);
 
-  const point = live || latest;
   const rows = history?.items || [];
   const total = history?.total ?? rows.length;
+  const lastHistoryValid = useMemo(() => rows.find((r) => isValidCoord(r)) || null, [rows]);
+
+  // Live coordinates when valid; otherwise fall back to last known saved GPS fix.
+  const point = isValidCoord(live)
+    ? live
+    : isValidCoord(latest)
+      ? latest
+      : lastHistoryValid || live || latest || null;
+
+  const isLiveFresh = Boolean(
+    point?.recorded_at && Date.now() - new Date(point.recorded_at).getTime() < LIVE_FRESH_MS
+  );
 
   const deviceOptions = useMemo(() => {
     const set = new Set(devices);
@@ -101,31 +115,27 @@ export default function GpsTrackingPage() {
 
       <div className="hmi32-card" style={{ marginBottom: '1.25rem', overflow: 'hidden' }}>
         <div className="hmi32-side__head hmi32-side__head--green" style={{ borderRadius: '8px 8px 0 0' }}>
-          Track map ({mapPoints.length} point{mapPoints.length === 1 ? '' : 's'} on map)
+          Track map ({mapPoints.length} point{mapPoints.length === 1 ? '' : 's'} on map{point && !isLiveFresh ? ' · showing last saved' : ''})
         </div>
-        {mapPoints.length ? (
-          <GpsTrackMap
-            points={mapPoints}
-            latestId={latestMapId}
-            refitKey={activeDevice || 'all'}
-            height={400}
-          />
-        ) : (
-          <p className="hmi32-muted" style={{ padding: '1.25rem' }}>
-            The map will appear once GPS points are stored in the database. Keep GPS enabled on the Pi and point it at your deployed backend.
-          </p>
-        )}
+        <GpsTrackMap
+          points={mapPoints}
+          latestId={latestMapId}
+          refitKey={activeDevice || 'all'}
+          height={400}
+        />
       </div>
 
       {point && (
         <div className="hmi32-card" style={{ marginBottom: '1.25rem' }}>
           <div className="hmi32-banner hmi32-banner--compact">
             <div>
-              <p className="hmi32-banner__lbl">Latest fix</p>
+              <p className="hmi32-banner__lbl">{isLiveFresh ? 'Live fix' : 'Last known fix'}</p>
               <p className="hmi32-banner__id">{point.deviceId}</p>
             </div>
             <div className="hmi32-banner__right">
-              <span className="hmi32-status-pill hmi32-status-pill--on">Live</span>
+              <span className={`hmi32-status-pill ${isLiveFresh ? 'hmi32-status-pill--on' : ''}`}>
+                {isLiveFresh ? 'Live' : 'Last known'}
+              </span>
               <p className="hmi32-banner__event">{fmtDate(point.recorded_at)}</p>
             </div>
           </div>

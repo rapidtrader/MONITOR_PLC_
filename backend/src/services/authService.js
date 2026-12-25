@@ -2,7 +2,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { modulesForAccount } = require('../constants/appModules');
-const { machinesForAccount } = require('../constants/machineAccess');
+const { machinesForAccount, camerasForAccount } = require('../constants/machineAccess');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'hmi32-dev-secret-change-in-production';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
@@ -115,6 +115,10 @@ const loginUser = async (username, password) => {
         const m = machinesForAccount(user.role, user.allowedMachineIds);
         return m === null ? [] : m;
       })(),
+      allowedCameras: (() => {
+        const c = camerasForAccount(user.role, user.allowedCameras);
+        return c === null ? {} : c;
+      })(),
     },
   };
 };
@@ -134,20 +138,24 @@ const getAuthProfile = async (payload) => {
   const userId = String(payload.userId || '').trim();
   let storedModules;
   let storedMachines;
+  let storedCameras;
   if (userId) {
     const user = await User.findById(userId, role);
     if (user) {
       storedModules = user.allowedModules;
       storedMachines = user.allowedMachineIds;
+      storedCameras = user.allowedCameras;
     }
   }
   const machines = machinesForAccount(role, storedMachines);
+  const cameras = camerasForAccount(role, storedCameras);
   return {
     id: userId,
     username: payload.username,
     role,
     allowedModules: modulesForAccount(role, storedModules),
     allowedMachineIds: machines === null ? [] : machines,
+    allowedCameras: cameras === null ? {} : cameras,
   };
 };
 

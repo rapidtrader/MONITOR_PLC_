@@ -11,7 +11,7 @@ const CameraVideosPage = () => {
   const queryMachine = filterMachine.trim() || undefined;
 
   const { live: socketLive } = useCameraVideoRealtime(queryMachine);
-  const { liveSocket, liveTiles } = useCameraLiveFrames(queryMachine);
+  const { liveSocket, liveTiles, noMachinesAssigned } = useCameraLiveFrames(queryMachine);
 
   const liveTilesFiltered = liveTiles.filter((t) => {
     if (filterLiveSource && t.source !== filterLiveSource) return false;
@@ -87,7 +87,11 @@ const CameraVideosPage = () => {
             ))}
           </select>
         </div>
-        <CameraLiveGrid tiles={liveTilesFiltered} socketLive={liveSocket} />
+        {noMachinesAssigned ? (
+          <p className="hmi32-video-empty">No machines assigned to your account.</p>
+        ) : (
+          <CameraLiveGrid tiles={liveTilesFiltered} socketLive={liveSocket} />
+        )}
       </div>
     </PageLayout>
   );

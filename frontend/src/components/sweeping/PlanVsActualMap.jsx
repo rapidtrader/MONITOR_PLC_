@@ -9,9 +9,38 @@ import {
 
 const DEFAULT_CENTER = { lat: 28.594, lng: 77.0255 };
 const DEFAULT_ZOOM = 12;
-const BLINK_MS = 520;
-const BLINK_HIGH = 0.95;
-const BLINK_LOW = 0.22;
+const BLINK_MS = 480;
+const BLINK_HIGH = 1;
+const BLINK_LOW = 0.25;
+
+const ARROW_SVG_PATH = 'M 0 -10 L 8 9 L 0 4 L -8 9 Z';
+
+function approxDistMeters(a, b) {
+  const R = 6371000;
+  const x = ((b.lng - a.lng) * Math.PI) / 180 * Math.cos((((a.lat + b.lat) / 2) * Math.PI) / 180);
+  const y = ((b.lat - a.lat) * Math.PI) / 180;
+  return Math.sqrt(x * x + y * y) * R;
+}
+
+function calcBearingDeg(a, b) {
+  const r1 = (a.lat * Math.PI) / 180;
+  const r2 = (b.lat * Math.PI) / 180;
+  const dL = ((b.lng - a.lng) * Math.PI) / 180;
+  const y = Math.sin(dL) * Math.cos(r2);
+  const x = Math.cos(r1) * Math.sin(r2) - Math.sin(r1) * Math.cos(r2) * Math.cos(dL);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+function computeHeadingDeg(points) {
+  if (!Array.isArray(points) || points.length < 2) return 0;
+  const last = points[points.length - 1];
+  for (let i = points.length - 2; i >= 0; i -= 1) {
+    if (approxDistMeters(points[i], last) >= 1.5) {
+      return calcBearingDeg(points[i], last);
+    }
+  }
+  return 0;
+}
 
 function plannedPolylineOptions(path) {
   return {
@@ -130,23 +159,38 @@ export default function PlanVsActualMap({ plannedPolylines = [], actualTrack = [
       overlaysRef.current.push(line);
       registerBlink(line, 0.9);
       extendPath(actual);
-    } else if (actual.length === 1) {
-      const marker = new maps.Marker({
-        position: actual[0],
+    }
+
+    if (actual.length >= 1) {
+      const currentPt = actual[actual.length - 1];
+      const heading = computeHeadingDeg(actual);
+      const arrowMarker = new maps.Marker({
+        position: currentPt,
         map,
+        zIndex: 999,
+        title: 'Current position',
         icon: {
-          path: maps.SymbolPath.CIRCLE,
-          scale: 7,
-          fillColor: '#16a34a',
-          fillOpacity: 0.9,
-          strokeColor: '#15803d',
+          path: ARROW_SVG_PATH,
+          scale: 1.7,
+          rotation: heading,
+          fillColor: '#ef4444',
+          fillOpacity: 1,
+          strokeColor: '#ffffff',
           strokeWeight: 2,
+          anchor: new maps.Point(0, 0),
         },
       });
-      overlaysRef.current.push(marker);
-      registerBlink(marker, 0.9);
-      bounds.extend(actual[0]);
-      hasBounds = true;
+      overlaysRef.current.push(arrowMarker);
+      blinkTargets.push({
+        overlay: arrowMarker,
+        isMarker: true,
+        highOpacity: BLINK_HIGH,
+        lowOpacity: BLINK_LOW,
+      });
+      if (actual.length === 1) {
+        bounds.extend(currentPt);
+        hasBounds = true;
+      }
     }
 
     let blinkOn = true;
@@ -154,13 +198,17 @@ export default function PlanVsActualMap({ plannedPolylines = [], actualTrack = [
     if (blinkTargets.length) {
       blinkTimer = setInterval(() => {
         blinkOn = !blinkOn;
-        for (const { overlay, highOpacity, lowOpacity } of blinkTargets) {
+        for (const { overlay, isMarker, highOpacity, lowOpacity } of blinkTargets) {
           const op = blinkOn ? highOpacity : lowOpacity;
           if (overlay.getVisible?.() === false) continue;
-          overlay.setOptions({
-            strokeOpacity: op,
-            fillOpacity: op,
-          });
+          if (isMarker && overlay.setOpacity) {
+            overlay.setOpacity(op);
+          } else {
+            overlay.setOptions({
+              strokeOpacity: op,
+              fillOpacity: op,
+            });
+          }
         }
       }, BLINK_MS);
     }
@@ -200,6 +248,20 @@ export default function PlanVsActualMap({ plannedPolylines = [], actualTrack = [
       <p className="sweep-pva-legend">
         <span className="sweep-pva-legend__planned" /> Planned route
         <span className="sweep-pva-legend__actual" /> Actual GPS track
+        <span
+          aria-hidden="true"
+          style={{
+            display: 'inline-block',
+            width: 0,
+            height: 0,
+            marginLeft: 10,
+            marginRight: 4,
+            borderLeft: '5px solid transparent',
+            borderRight: '5px solid transparent',
+            borderBottom: '10px solid #ef4444',
+            verticalAlign: 'middle',
+          }}
+        /> Current position
       </p>
     </div>
   );

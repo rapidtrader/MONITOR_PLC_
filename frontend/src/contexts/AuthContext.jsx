@@ -38,6 +38,7 @@ export const AuthProvider = ({ children }) => {
   const [role, setRole] = useState(() => getRoleFromToken(session.token));
   const [allowedModules, setAllowedModules] = useState(() => getAllowedModulesFromToken(session.token));
   const [allowedMachineIds, setAllowedMachineIds] = useState([]);
+  const [allowedCameras, setAllowedCameras] = useState({});
   const [loading] = useState(false);
 
   const applyProfile = useCallback((profile, storedToken) => {
@@ -51,6 +52,7 @@ export const AuthProvider = ({ children }) => {
     setRole(r);
     setAllowedModules(mods);
     setAllowedMachineIds(Array.isArray(profile.allowedMachineIds) ? profile.allowedMachineIds : []);
+    setAllowedCameras(profile.allowedCameras && typeof profile.allowedCameras === 'object' ? profile.allowedCameras : {});
     if (storedToken) writeStoredAuth(storedToken, name);
   }, []);
 
@@ -77,6 +79,7 @@ export const AuthProvider = ({ children }) => {
     setRole('');
     setAllowedModules([]);
     setAllowedMachineIds([]);
+    setAllowedCameras({});
     setIsAuthenticated(false);
   }, []);
 
@@ -109,6 +112,7 @@ export const AuthProvider = ({ children }) => {
               role: data.user?.role,
               allowedModules: data.user?.allowedModules,
               allowedMachineIds: data.user?.allowedMachineIds,
+              allowedCameras: data.user?.allowedCameras,
             },
             storedToken,
           );
@@ -156,13 +160,14 @@ export const AuthProvider = ({ children }) => {
     };
   }, [isAuthenticated, refreshProfile]);
 
-  const login = useCallback((authToken, user = '', userRole = '', modules = null, machines = null) => {
+  const login = useCallback((authToken, user = '', userRole = '', modules = null, machines = null, cameras = null) => {
     writeStoredAuth(authToken, user);
     setToken(authToken);
     setUsername(user);
     setRole(userRole || getRoleFromToken(authToken));
     setAllowedModules(modules || getAllowedModulesFromToken(authToken));
     setAllowedMachineIds(Array.isArray(machines) ? machines : []);
+    setAllowedCameras(cameras && typeof cameras === 'object' ? cameras : {});
     setIsAuthenticated(true);
   }, []);
 
@@ -174,6 +179,7 @@ export const AuthProvider = ({ children }) => {
       role,
       allowedModules,
       allowedMachineIds,
+      allowedCameras,
       loading,
       login,
       logout,
@@ -186,6 +192,7 @@ export const AuthProvider = ({ children }) => {
       role,
       allowedModules,
       allowedMachineIds,
+      allowedCameras,
       loading,
       login,
       logout,

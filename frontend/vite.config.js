@@ -1,3 +1,5 @@
+import http from 'node:http';
+import https from 'node:https';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -6,6 +8,9 @@ import { resolveDevProxyTarget } from './devProxyTarget.js';
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const proxyTarget = resolveDevProxyTarget(env);
+  const proxyAgent = proxyTarget.startsWith('https')
+    ? new https.Agent({ keepAlive: true, maxSockets: 32 })
+    : new http.Agent({ keepAlive: true, maxSockets: 32 });
   if (mode === 'development') {
     console.log(`[vite] API proxy target → ${proxyTarget}`);
   }
@@ -18,6 +23,7 @@ export default defineConfig(({ mode }) => {
           target: proxyTarget,
           changeOrigin: true,
           secure: proxyTarget.startsWith('https'),
+          agent: proxyAgent,
           timeout: 0,
           proxyTimeout: 0,
         },
@@ -25,6 +31,7 @@ export default defineConfig(({ mode }) => {
           target: proxyTarget,
           changeOrigin: true,
           secure: proxyTarget.startsWith('https'),
+          agent: proxyAgent,
           timeout: 0,
           proxyTimeout: 0,
         },
@@ -32,6 +39,7 @@ export default defineConfig(({ mode }) => {
           target: proxyTarget,
           changeOrigin: true,
           secure: proxyTarget.startsWith('https'),
+          agent: proxyAgent,
           configure: (proxy) => {
             proxy.on('error', (err, _req, res) => {
               console.warn('[vite] /api proxy:', err.message, `(target ${proxyTarget})`);

@@ -1,0 +1,24 @@
+{
+  "pi-d2f571cc6a": {
+    "machineId": "pi-d2f571cc6a",
+    "bnc": {},
+    "mdvr": {},
+    "bnc_enabled": {
+      "1": true,
+      "2": false,
+      "3": true,
+      "4": true
+    },
+    "mdvr_enabled": {
+      "1": false,
+      "2": false,
+      "3": false,
+      "4": false,
+      "5": true,
+      "6": false,
+      "7": false,
+      "8": false
+    },
+    "updated_at": "2026-12-25T11:40:21.299Z"
+  }
+}

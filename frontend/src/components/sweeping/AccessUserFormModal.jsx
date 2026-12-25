@@ -1,4 +1,19 @@
 import { useEffect, useState } from 'react';
+import { fetchApi } from '../../api/client';
+
+const DEFAULT_CAMERA_CODES = [
+  'CH1', 'CH2', 'CH3', 'CH4',
+  'MDVR1', 'MDVR2', 'MDVR3', 'MDVR4', 'MDVR5', 'MDVR6', 'MDVR7', 'MDVR8',
+];
+
+function cameraDisplayLabel(code, cfg) {
+  if (code.startsWith('MDVR')) {
+    const num = code.replace(/\D/g, '');
+    return cfg?.mdvr?.[num] ? `${cfg.mdvr[num]} (${code})` : `MDVR ${num}`;
+  }
+  const num = code.replace(/\D/g, '');
+  return cfg?.bnc?.[num] ? `${cfg.bnc[num]} (${code})` : `BNC ${num}`;
+}
 
 function roleLabel(options, value) {
   return (options || []).find((o) => o.value === value)?.label || value;
@@ -33,6 +48,8 @@ export default function AccessUserFormModal({
   const [role, setRole] = useState(defaultRole);
   const [selectedModules, setSelectedModules] = useState([]);
   const [selectedMachines, setSelectedMachines] = useState([]);
+  const [cameraMap, setCameraMap] = useState({});
+  const [cameraConfigs, setCameraConfigs] = useState({});
 
   useEffect(() => {
     if (!open) return;
@@ -41,8 +58,16 @@ export default function AccessUserFormModal({
     setRole(defaultRole);
     setSelectedModules(defaultModulesForRole(defaultRole, moduleDefaults));
     setSelectedMachines([]);
+    setCameraMap({});
     setEmail('');
     setPhone('');
+    if (defaultRole === 'user' || defaultRole === 'admin') {
+      fetchApi('/api/camera-videos/config')
+        .then((res) => {
+          if (res?.data && typeof res.data === 'object') setCameraConfigs(res.data);
+        })
+        .catch(() => {});
+    }
   }, [open, defaultRole, moduleDefaults]);
 
   useEffect(() => {
@@ -59,12 +84,26 @@ export default function AccessUserFormModal({
   };
 
   const toggleMachine = (machineId) => {
-    setSelectedMachines((prev) =>
-      prev.includes(machineId) ? prev.filter((k) => k !== machineId) : [...prev, machineId],
-    );
+    setSelectedMachines((prev) => {
+      if (prev.includes(machineId)) return prev.filter((k) => k !== machineId);
+      setCameraMap((cm) => (cm[machineId] ? cm : { ...cm, [machineId]: [...DEFAULT_CAMERA_CODES] }));
+      return [...prev, machineId];
+    });
+  };
+
+  const getSelectedCams = (machineId) =>
+    Array.isArray(cameraMap[machineId]) ? cameraMap[machineId] : DEFAULT_CAMERA_CODES;
+
+  const toggleCamera = (machineId, code) => {
+    setCameraMap((prev) => {
+      const cur = Array.isArray(prev[machineId]) ? prev[machineId] : [...DEFAULT_CAMERA_CODES];
+      const next = cur.includes(code) ? cur.filter((c) => c !== code) : [...cur, code];
+      return { ...prev, [machineId]: next };
+    });
   };
 
   const showMachinePicker = Array.isArray(machineCatalog) && machineCatalog.length > 0;
+  const showCameraPicker = role === 'user' || role === 'admin';
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -78,6 +117,14 @@ export default function AccessUserFormModal({
     }
     if (showMachinePicker) {
       payload.machineIds = selectedMachines;
+      if (showCameraPicker) {
+        const scoped = {};
+        for (const mid of selectedMachines) {
+          const list = getSelectedCams(mid);
+          if (list.length !== DEFAULT_CAMERA_CODES.length) scoped[mid] = list;
+        }
+        payload.allowedCameras = scoped;
+      }
     }
     if (showContactFields) {
       payload.email = email.trim();
@@ -213,19 +260,72 @@ export default function AccessUserFormModal({
           {showMachinePicker ? (
             <>
               <p className="sweep-access-users__hint" style={{ margin: '0.5rem 0 0' }}>
-                Machines — jo select karoge unka hi data is account ko dikhega.
+                {showCameraPicker
+                  ? 'Machines & Cameras — machine select karne ke baad uske cameras choose karo jo is account ko dikhenge.'
+                  : 'Machines — jo select karoge unka hi data is account ko dikhega.'}
               </p>
-              <div className="sweep-modules-grid">
-                {machineCatalog.map((m) => (
-                  <label key={m.machineId} className="sweep-modules-check">
-                    <input
-                      type="checkbox"
-                      checked={selectedMachines.includes(m.machineId)}
-                      onChange={() => toggleMachine(m.machineId)}
-                    />
-                    <span>{m.label || m.machineId}</span>
-                  </label>
-                ))}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                {machineCatalog.map((m) => {
+                  const checked = selectedMachines.includes(m.machineId);
+                  const selectedCams = getSelectedCams(m.machineId);
+                  const camCfg = cameraConfigs[m.machineId];
+                  return (
+                    <div
+                      key={m.machineId}
+                      style={{
+                        border: '1px solid rgba(148,163,184,0.28)',
+                        borderRadius: 8,
+                        padding: '0.5rem 0.65rem',
+                      }}
+                    >
+                      <label className="sweep-modules-check" style={{ margin: 0 }}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleMachine(m.machineId)}
+                        />
+                        <strong>{m.label || m.machineId}</strong>
+                      </label>
+                      {showCameraPicker && checked ? (
+                        <div style={{ marginTop: '0.45rem', paddingLeft: '1.2rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                            <span style={{ fontSize: 11, opacity: 0.8 }}>
+                              Cameras ({selectedCams.length}/{DEFAULT_CAMERA_CODES.length}):
+                            </span>
+                            <button
+                              type="button"
+                              className="hmi32-btn hmi32-btn--ghost"
+                              style={{ padding: '1px 7px', fontSize: 11 }}
+                              onClick={() => setCameraMap((p) => ({ ...p, [m.machineId]: [...DEFAULT_CAMERA_CODES] }))}
+                            >
+                              All
+                            </button>
+                            <button
+                              type="button"
+                              className="hmi32-btn hmi32-btn--ghost"
+                              style={{ padding: '1px 7px', fontSize: 11 }}
+                              onClick={() => setCameraMap((p) => ({ ...p, [m.machineId]: [] }))}
+                            >
+                              None
+                            </button>
+                          </div>
+                          <div className="sweep-modules-grid">
+                            {DEFAULT_CAMERA_CODES.map((code) => (
+                              <label key={code} className="sweep-modules-check" style={{ fontSize: 12 }}>
+                                <input
+                                  type="checkbox"
+                                  checked={selectedCams.includes(code)}
+                                  onChange={() => toggleCamera(m.machineId, code)}
+                                />
+                                <span>{cameraDisplayLabel(code, camCfg)}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
               </div>
             </>
           ) : null}

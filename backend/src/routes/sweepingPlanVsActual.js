@@ -6,6 +6,24 @@ const { resolveMachineFilter, filterByMachineScope } = require('../constants/mac
 const router = express.Router();
 router.use(scopedApiAuth);
 
+router.get('/machine/:machineId', async (req, res) => {
+  try {
+    const machineId = String(req.params.machineId || '').trim();
+    if (req.auth) resolveMachineFilter(req.auth, machineId);
+    const data = await SweepingPlanVsActual.reportForMachine({
+      machineId,
+      planDate: req.query.planDate || req.query.date,
+      fromDate: req.query.fromDate || req.query.startDate,
+      toDate: req.query.toDate || req.query.endDate,
+    });
+    return res.json({ success: true, data });
+  } catch (error) {
+    const status = error.status || 500;
+    if (status >= 500) console.error('GET plan-vs-actual/machine:', error.message);
+    return res.status(status).json({ success: false, message: error.message });
+  }
+});
+
 router.get('/', async (req, res) => {
   try {
     const requested = req.query.machineId;

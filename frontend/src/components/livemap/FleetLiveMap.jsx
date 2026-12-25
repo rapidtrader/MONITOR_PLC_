@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import {
   getGoogleMapsApiKey,
   googleMapInteractionOptions,
+  isValidCoord,
   loadGoogleMaps,
+  onGoogleMapsAuthFailure,
 } from '../../utils/loadGoogleMaps';
 
 const DEFAULT_CENTER = { lat: 30.59, lng: 76.35 };
@@ -29,10 +31,11 @@ export default function FleetLiveMap({ vehicles = [], focusId, showMarkers = tru
   focusRef.current = focusId;
 
   useEffect(() => {
+    const offAuth = onGoogleMapsAuthFailure((msg) => setMapError(msg));
     const key = getGoogleMapsApiKey();
     if (!key) {
       setMapError('Set VITE_GOOGLE_MAPS_API_KEY in frontend/.env and restart npm run dev.');
-      return undefined;
+      return offAuth;
     }
     let cancelled = false;
     loadGoogleMaps(key)
@@ -56,6 +59,7 @@ export default function FleetLiveMap({ vehicles = [], focusId, showMarkers = tru
       });
     return () => {
       cancelled = true;
+      offAuth();
     };
   }, []);
 
@@ -75,7 +79,7 @@ export default function FleetLiveMap({ vehicles = [], focusId, showMarkers = tru
       return;
     }
 
-    const pts = vehicles.filter((v) => Number.isFinite(v.latitude) && Number.isFinite(v.longitude));
+    const pts = vehicles.filter((v) => isValidCoord(v));
     if (!pts.length) {
       map.setCenter(DEFAULT_CENTER);
       map.setZoom(DEFAULT_ZOOM);
