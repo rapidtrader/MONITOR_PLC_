@@ -46,14 +46,14 @@ export function getApiBaseLabel() {
   const proxy =
     typeof import.meta !== 'undefined' && import.meta.env?.VITE_DEV_PROXY_TARGET
       ? String(import.meta.env.VITE_DEV_PROXY_TARGET).replace(/\/$/, '')
-      : '(LAN IP :4002 — see vite devProxyTarget)';
+      : '(LAN IP :9002 — see vite devProxyTarget)';
   if (typeof window !== 'undefined' && import.meta.env?.DEV) {
     return `${window.location.origin} → proxy → ${proxy}`;
   }
   return typeof window !== 'undefined' ? window.location.origin : '(relative)';
 }
 
-/** Pi HMI backend.json — same host as this site, or LAN PC :4002 (VITE_PI_BACKEND_URL). */
+/** Pi HMI backend.json — same host as this site, or LAN PC :9002 (VITE_PI_BACKEND_URL). */
 export function getPiBackendUrlHint() {
   const hint =
     typeof import.meta !== 'undefined' && import.meta.env?.VITE_PI_BACKEND_URL
@@ -62,16 +62,16 @@ export function getPiBackendUrlHint() {
   return hint;
 }
 
-/** True when Pi should point at a dev PC on port 4002 (firewall / no 127.0.0.1), not production HTTPS. */
+/** True when Pi should point at a dev PC on port 9002 (firewall / no 127.0.0.1), not production HTTPS. */
 export function isLocalPiBackendHint(hint = getPiBackendUrlHint()) {
   if (!hint) return false;
   try {
     const u = new URL(hint);
-    if (u.port === '4002') return true;
+    if (u.port === '9002') return true;
     if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') return true;
     return false;
   } catch {
-    return hint.includes(':4002');
+    return hint.includes(':9002');
   }
 }
 

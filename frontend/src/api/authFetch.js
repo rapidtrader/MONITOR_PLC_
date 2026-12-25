@@ -1,5 +1,5 @@
 const BACKEND_HINT =
-  'API backend not reachable. Run backend npm run dev (port 4002). If UI uses 127.0.0.1:4002, switch frontend .env to localhost:4002 (Cursor may block 127.0.0.1:4002).';
+  'API backend not reachable. Run backend npm run dev (port 9002). If UI uses 127.0.0.1:9002, switch frontend .env to localhost:9002 (Cursor may block 127.0.0.1:9002).';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

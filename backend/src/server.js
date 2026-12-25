@@ -47,7 +47,7 @@ const SavedVideo = require('./models/SavedVideo');
 const { verifyFfmpegAtStartup } = require('./utils/videoConcat');
 const app = express();
 const httpServer = http.createServer(app);
-const PORT = process.env.PORT || 4002;
+const PORT = process.env.PORT || 9002;
 const HOST = process.env.HOST || '0.0.0.0';
 
 const corsOrigins = [
@@ -56,13 +56,13 @@ const corsOrigins = [
   'http://monitor.dynacleanindustries.com',
   'https://72.61.237.99',
   'http://72.61.237.99',
-  'http://72.61.237.99:4002',
+  'http://72.61.237.99:9002',
   // Local dev
   'http://localhost:5173',
   'http://localhost:5174',
   'http://127.0.0.1:5173',
   'http://127.0.0.1:5174',
-  'http://localhost:4002',
+  'http://localhost:9002',
 ];
 
 app.use(cors({ origin: corsOrigins, credentials: true }));

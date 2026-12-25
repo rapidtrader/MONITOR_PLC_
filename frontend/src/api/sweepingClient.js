@@ -1,7 +1,7 @@
 import { getApiBaseLabel } from './client';
 
 export const SWEEPING_API_MISSING_MSG =
-  'Sweeping API is not on the server you are calling. For local dev: set VITE_DEV_PROXY_TARGET=http://127.0.0.1:4002 in frontend/.env.development, run `npm start` in backend, then restart `npm run dev`.';
+  'Sweeping API is not on the server you are calling. For local dev: set VITE_DEV_PROXY_TARGET=http://127.0.0.1:9002 in frontend/.env.development, run `npm start` in backend, then restart `npm run dev`.';
 
 /** Parse sweeping list/detail JSON; optional empty payload when remote server has no /api/sweeping yet. */
 export async function parseSweepingJson(res, { emptyList = false, emptyListDefaults = {} } = {}) {

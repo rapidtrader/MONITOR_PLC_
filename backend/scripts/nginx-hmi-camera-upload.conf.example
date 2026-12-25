@@ -2,7 +2,7 @@
 # Async merge on Node returns in ~1–2s; merge continues in background.
 
 location /api/camera-videos {
-    proxy_pass http://127.0.0.1:4002;
+    proxy_pass http://127.0.0.1:9002;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header Authorization $http_authorization;
@@ -15,7 +15,7 @@ location /api/camera-videos {
 
 # Optional: same timeouts for Socket.IO long polling
 location /socket.io/ {
-    proxy_pass http://127.0.0.1:4002;
+    proxy_pass http://127.0.0.1:9002;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";

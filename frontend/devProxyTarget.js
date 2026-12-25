@@ -25,12 +25,12 @@ export function resolveDevProxyTarget(env = {}) {
   const port = (() => {
     if (raw) {
       try {
-        return new URL(raw).port || '4002';
+        return new URL(raw).port || '9002';
       } catch {
         /* */
       }
     }
-    return '4002';
+    return '9002';
   })();
 
   const lan = pickLanIPv4();

@@ -48,7 +48,7 @@ export default defineConfig(({ mode }) => {
                 res.end(
                   JSON.stringify({
                     success: false,
-                    message: `Backend unreachable at ${proxyTarget}. Run backend npm run dev (port 4002).`,
+                    message: `Backend unreachable at ${proxyTarget}. Run backend npm run dev (port 9002).`,
                   })
                 );
               }
