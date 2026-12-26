@@ -11,5 +11,5 @@ echo "=== node test-mongo-connect.js ==="
 node scripts/test-mongo-connect.js
 echo ""
 echo "=== health ==="
-curl -s "http://127.0.0.1:${PORT:-4002}/api/health" || true
+curl -s "http://127.0.0.1:${PORT:-9002}/api/health" || true
 echo ""

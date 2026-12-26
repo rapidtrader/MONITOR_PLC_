@@ -1,5 +1,5 @@
 @echo off
-:: Double-click or run — prompts for Administrator, opens Windows Firewall port 4002 for Pi
+:: Double-click or run — prompts for Administrator, opens Windows Firewall port 9002 for Pi
 net session >nul 2>&1
 if %errorLevel% neq 0 (
     echo Requesting Administrator...
@@ -7,16 +7,16 @@ if %errorLevel% neq 0 (
     exit /b
 )
 
-echo Adding firewall rule: Monitor PLC Backend TCP 4002 inbound...
-netsh advfirewall firewall delete rule name="Monitor PLC Backend 4002" >nul 2>&1
-netsh advfirewall firewall add rule name="Monitor PLC Backend 4002" dir=in action=allow protocol=TCP localport=4002 profile=any
+echo Adding firewall rule: Monitor PLC Backend TCP 9002 inbound...
+netsh advfirewall firewall delete rule name="Monitor PLC Backend 9002" >nul 2>&1
+netsh advfirewall firewall add rule name="Monitor PLC Backend 9002" dir=in action=allow protocol=TCP localport=9002 profile=any
 
 if %errorLevel% equ 0 (
     echo.
-    echo SUCCESS - Pi can reach this PC on port 4002
+    echo SUCCESS - Pi can reach this PC on port 9002
     echo Pi test:
-    echo   curl -v --connect-timeout 10 http://192.168.1.71:4002/api/health
-    echo   curl -v --connect-timeout 10 http://100.90.128.80:4002/api/health
+    echo   curl -v --connect-timeout 10 http://192.168.1.71:9002/api/health
+    echo   curl -v --connect-timeout 10 http://100.90.128.80:9002/api/health
 ) else (
     echo FAILED - error %errorLevel%
 )

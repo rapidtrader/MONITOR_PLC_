@@ -16,9 +16,9 @@ export function pickLanIPv4() {
 }
 
 /**
- * Vite dev proxy / Socket.IO must not use localhost or 127.0.0.1:4002 on Windows —
- * Cursor often binds 127.0.0.1:4002; localhost tries ::1 then 127.0.0.1.
- * Node backend listens on 0.0.0.0:4002 → use LAN IP instead.
+ * Vite dev proxy / Socket.IO must not use localhost or 127.0.0.1:9002 on Windows —
+ * Cursor often binds 127.0.0.1:9002; localhost tries ::1 then 127.0.0.1.
+ * Node backend listens on 0.0.0.0:9002 → use LAN IP instead.
  */
 export function resolveDevProxyTarget(env = {}) {
   const raw = String(env.VITE_DEV_PROXY_TARGET || '').trim().replace(/\/$/, '');

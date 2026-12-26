@@ -27,7 +27,7 @@ cp -a "$HMI_ENV" "${HMI_ENV}.bak.$(date +%Y%m%d%H%M%S)" 2>/dev/null || true
 cat > "$HMI_ENV" <<EOF
 NODE_ENV=production
 HOST=0.0.0.0
-PORT=4002
+PORT=9002
 
 MONGODB_URI=$GPS_URI
 MONGODB_DB_NAME=$GPS_DB

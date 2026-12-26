@@ -9,7 +9,7 @@
     "migrate:mongo-mysql": "node scripts/migrate-mongo-to-mysql.js",
     "repair:mysql": "node scripts/repair-mysql-data.js",
     "renumber:mysql": "node scripts/renumber-mysql-ids.js",
-    "open-firewall": "scripts\\open-firewall-4002.bat",
+    "open-firewall": "scripts\\open-firewall-9002.bat",
     "pm2:start": "pm2 start ecosystem.config.cjs",
     "pm2:restart": "pm2 restart hmi-backend --update-env"
   },

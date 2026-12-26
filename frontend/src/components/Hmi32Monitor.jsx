@@ -291,6 +291,9 @@ const MachineView = ({ row, history }) => {
             {plcTelem.ad1_valid && plcTelem.ad1_c != null && (
               <SideRow label="AD1 temp" value={`${fmtPlcNum(plcTelem.ad1_c)} °C`} />
             )}
+            {plcTelem.ad2_valid && plcTelem.ad2_c != null && (
+              <SideRow label="AD2 0-5V" value={`${fmtPlcNum(plcTelem.ad2_c)} V`} />
+            )}
             {plcTelem.d200_valid && plcTelem.d200_count != null && (
               <SideRow label="D200" value={plcTelem.d200_count} />
             )}
